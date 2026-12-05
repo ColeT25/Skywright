@@ -231,6 +231,7 @@ class BossFight(
             health <= 0 -> {
                 enter(BossState.DEFEATED)
                 fallSpeed = -140f
+                charging = null
                 shots.clear()
                 events += GameEvent.BOSS_DOWN
             }

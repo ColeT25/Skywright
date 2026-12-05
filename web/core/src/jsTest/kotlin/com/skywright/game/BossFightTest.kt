@@ -280,6 +280,18 @@ class BossFightTest {
         assertTrue(boss.shots.isEmpty())
     }
 
+    @Test fun aBirdDefeatedMidChargeStopsShowingTheCharge() {
+        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val events = mutableListOf<GameEvent>()
+        boss.provoke()
+        runUntil(boss) { it.charging == BossMove.VOLLEY }
+        repeat(boss.health) { assertTrue(boss.strike(boss.y, events)) }
+        assertTrue(boss.defeated)
+        // Otherwise the volley lanes and opening keep being drawn as the bird falls.
+        assertNull(boss.charging)
+        assertEquals(0f, boss.chargeProgress)
+    }
+
     @Test fun volleyOpeningsFollowTheDraftThatIsPushingTheMoth() {
         for ((draft, expected) in listOf(1 to 380f + BossFight.VOLLEY_SHIFT, -1 to 380f - BossFight.VOLLEY_SHIFT)) {
             val boss = BossFight(BossKind.NIGHT_RAVEN)
