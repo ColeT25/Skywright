@@ -3,11 +3,12 @@ package com.skywright.game
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
 
 enum class GamePhase { READY, PLAYING, PAUSED, OVER, WON }
 
-enum class GameEvent { FLAP, FIRE, OPEN, MISS, SCORE, HIT, WIN }
+enum class GameEvent { FLAP, FIRE, OPEN, MISS, SCORE, HIT, WIN, BOSS_CRY, BOSS_HIT, BOSS_DOWN }
 
 data class Wall(
     val id: Int,
@@ -16,11 +17,23 @@ data class Wall(
     var pulsePending: Boolean = false,
     var scored: Boolean = false,
     var openAge: Float = 0f,
-    val weakCenter: Float = 350f,
+    val baseCenter: Float = 350f,
     val weakHalfHeight: Float = 80f,
     val openingHeight: Float = 164f,
     var missAge: Float = 0f,
-)
+    val driftAmplitude: Float = 0f,
+    var driftPhase: Float = 0f,
+) {
+    /** The center of the target band, which sways when the wall drifts. */
+    val weakCenter: Float get() = weakCenterIn(0f)
+
+    fun weakCenterIn(seconds: Float): Float =
+        if (driftAmplitude == 0f) {
+            baseCenter
+        } else {
+            baseCenter + driftAmplitude * sin(driftPhase + GameCore.DRIFT_RATE * seconds)
+        }
+}
 
 data class Pulse(
     val targetId: Int,
@@ -75,6 +88,11 @@ class GameCore(
         const val GUST_WIDTH = 112f
         const val GUST_DRIFT = 205f
         const val GUST_RECOVERY_DISTANCE = 350f
+        const val DRIFT_RATE = 1.7f
+        const val BOSS_BONUS = 5
+        const val BOSS_TARGET = -1
+        const val BOSS_MIN_INTERVAL = 120f
+        const val BOSS_MAX_INTERVAL = 180f
         private const val GUST_LEAD = 82f
     }
 
@@ -107,6 +125,15 @@ class GameCore(
         private set
     var glideBoost = 0f
         private set
+    var boss: BossFight? = null
+        private set
+    var bossesDefeated = 0
+        private set
+
+    /** Endless only: active flight time at which the next boss is due. */
+    var nextBossAt = 0f
+        private set
+    private var bossPending = false
     private var pressed = false
     private var pressTime = 0f
 
@@ -122,9 +149,16 @@ class GameCore(
         reset()
     }
 
-    fun dawnProgress(): Float = level?.let { score.toFloat() / it.wallCount } ?: (elapsed / dawnSeconds).coerceIn(0f, 1f)
+    fun dawnProgress(): Float {
+        val level = level ?: return (elapsed / dawnSeconds).coerceIn(0f, 1f)
+        val bossHealth = level.boss?.health ?: 0
+        val bossDamage = if (bossesDefeated > 0) bossHealth else boss?.damage ?: 0
+        return (score + bossDamage).toFloat() / (level.wallCount + bossHealth)
+    }
 
     fun gustChance(): Float = if (elapsed < 25f) 0f else 0.06f + 0.10f * dawnProgress()
+
+    fun driftChance(): Float = if (elapsed < 60f) 0f else 0.12f + 0.23f * dawnProgress()
 
     fun baseWallSpeed(): Float = level?.speed ?: (110f + 100f * dawnProgress())
 
@@ -152,10 +186,14 @@ class GameCore(
         events.clear()
         nextWallId = 0
         lastGapHadGust = false
+        boss = null
+        bossesDefeated = 0
+        bossPending = false
         if (level == null) {
+            nextBossAt = bossInterval()
             val introCenters = floatArrayOf(350f, 392f, 328f)
             repeat(3) { index ->
-                walls += Wall(nextWallId++, 340f + index * 400f, weakCenter = introCenters[index])
+                walls += Wall(nextWallId++, 340f + index * 400f, baseCenter = introCenters[index])
             }
         } else {
             level.walls.forEach { wall ->
@@ -164,15 +202,35 @@ class GameCore(
                     Wall(
                         id,
                         wall.x,
-                        weakCenter = wall.center,
+                        baseCenter = wall.center,
                         weakHalfHeight = level.openingHeight / 2f - 2f,
                         openingHeight = level.openingHeight,
+                        driftAmplitude = wall.drift,
                     )
                 if (wall.wind != 0) {
                     gusts += WindGust(wall.x - GUST_RECOVERY_DISTANCE - GUST_WIDTH, GUST_WIDTH, wall.wind, id)
                 }
             }
         }
+    }
+
+    private fun bossInterval(): Float = BOSS_MIN_INTERVAL + random.nextFloat() * (BOSS_MAX_INTERVAL - BOSS_MIN_INTERVAL)
+
+    /** Endless only: clears the sky and brings a boss in right away. */
+    fun summonBoss(kind: BossKind = nextBossKind()) {
+        if (level != null || boss != null) return
+        walls.clear()
+        gusts.clear()
+        pulses.clear()
+        spawnBoss(kind)
+    }
+
+    /** Endless bosses escalate from the owl to the raven, then stay at the raven. */
+    private fun nextBossKind(): BossKind = BossKind.entries[min(bossesDefeated, BossKind.entries.lastIndex)]
+
+    private fun spawnBoss(kind: BossKind = nextBossKind()) {
+        bossPending = false
+        boss = BossFight(kind)
     }
 
     fun start() {
@@ -237,17 +295,32 @@ class GameCore(
             it.x > BIRD_X + BIRD_RADIUS && it.x <= WIDTH && it.gapCenter == null
         }
 
+    /** Walls come first; the boss is the target once no closed wall is in view. */
+    fun bossTarget(): BossFight? = boss?.takeIf { targetWall() == null && it.hittable() }
+
     fun canFire(): Boolean =
-        phase == GamePhase.PLAYING && shotCooldown <= 0f &&
-            pulses.isEmpty() && targetWall()?.pulsePending == false
+        phase == GamePhase.PLAYING && shotCooldown <= 0f && pulses.isEmpty() &&
+            (targetWall()?.let { !it.pulsePending } ?: (bossTarget() != null))
+
+    /** Where the aim line ends, or null when nothing can be targeted. */
+    fun aimX(): Float? = targetWall()?.x ?: bossTarget()?.let { it.x - BossFight.RADIUS }
+
+    fun aimAligned(): Boolean =
+        targetWall()?.let { abs(birdY - it.weakCenter) <= it.weakHalfHeight }
+            ?: bossTarget()?.aligned(birdY)
+            ?: false
 
     fun activeGust(): WindGust? = gusts.firstOrNull { BIRD_X >= it.x && BIRD_X <= it.x + it.width }
 
     private fun fire() {
         if (!canFire()) return
-        val target = targetWall() ?: return
-        target.pulsePending = true
-        pulses += Pulse(target.id, BIRD_X + 14f, birdY)
+        val target = targetWall()
+        if (target != null) {
+            target.pulsePending = true
+            pulses += Pulse(target.id, BIRD_X + 14f, birdY)
+        } else {
+            pulses += Pulse(BOSS_TARGET, BIRD_X + 14f, birdY)
+        }
         guideY = birdY
         guideLife = 0.8f
         shotCooldown = SHOT_COOLDOWN
@@ -256,7 +329,8 @@ class GameCore(
 
     fun update(dt: Float) {
         if (phase != GamePhase.PLAYING || dt <= 0f) return
-        elapsedSeconds += dt
+        // The dawn clock and the next boss timer wait while a boss is in the sky.
+        if (boss == null) elapsedSeconds += dt
         guideLife = max(0f, guideLife - dt)
         shotCooldown = max(0f, shotCooldown - dt)
         if (pressed && !gliding) {
@@ -283,24 +357,45 @@ class GameCore(
         distanceTravelled += speed * dt
         walls.forEach { wall ->
             wall.x -= speed * dt
-            if (wall.gapCenter != null) wall.openAge += dt
+            if (wall.gapCenter != null) wall.openAge += dt else wall.driftPhase += DRIFT_RATE * dt
             wall.missAge = max(0f, wall.missAge - dt)
         }
         gusts.forEach { it.x -= speed * dt }
+
+        boss?.let { foe ->
+            foe.update(dt, birdY, events)
+            if (foe.windRequested) {
+                foe.windRequested = false
+                gusts += WindGust(WIDTH + 20f, GUST_WIDTH, if (random.nextBoolean()) -1 else 1, nextWallId)
+            }
+        }
 
         val pulseIterator = pulses.iterator()
         while (pulseIterator.hasNext()) {
             val pulse = pulseIterator.next()
             pulse.x += PULSE_SPEED * dt
+            if (pulse.targetId == BOSS_TARGET) {
+                val foe = boss
+                if (foe != null && pulse.x < foe.x - BossFight.RADIUS) continue
+                if (foe?.strike(pulse.y, events) == true) {
+                    burst(foe.x, pulse.y)
+                } else {
+                    burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                    events += GameEvent.MISS
+                }
+                pulseIterator.remove()
+                continue
+            }
             // Pulses reach their targets before walls can leave the screen.
             val wall = walls.first { it.id == pulse.targetId }
             if (pulse.x >= wall.x) {
                 if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
-                    if (abs(pulse.y - wall.weakCenter) <= wall.weakHalfHeight) {
-                        wall.gapCenter = wall.weakCenter
+                    val center = wall.weakCenter
+                    if (abs(pulse.y - center) <= wall.weakHalfHeight) {
+                        wall.gapCenter = center
                         wall.openAge = 0f
-                        lastCutY = wall.gapCenter!!
-                        burst(wall.x, wall.gapCenter!!)
+                        lastCutY = center
+                        burst(wall.x, center)
                         events += GameEvent.OPEN
                     } else {
                         wall.missAge = 0.42f
@@ -321,7 +416,9 @@ class GameCore(
         }
         sparks.removeAll { it.life <= 0f }
 
-        if (birdY - BIRD_RADIUS < TOP || birdY + BIRD_RADIUS > BOTTOM || walls.any(::hitsWall)) {
+        if (birdY - BIRD_RADIUS < TOP || birdY + BIRD_RADIUS > BOTTOM || walls.any(::hitsWall) ||
+            boss?.touches(BIRD_X, birdY, BIRD_RADIUS) == true
+        ) {
             cancelPress()
             phase = GamePhase.OVER
             events += GameEvent.HIT
@@ -338,15 +435,42 @@ class GameCore(
         }
         walls.removeAll { it.x + WALL_WIDTH < -40f }
         gusts.removeAll { it.x + it.width < -40f }
+
+        if (boss?.gone == true) {
+            boss = null
+            bossesDefeated++
+            if (level == null) {
+                score += BOSS_BONUS
+                best = max(best, score)
+                nextBossAt = elapsed + bossInterval()
+            }
+        }
+
         if (level != null) {
-            if (score == level.wallCount) {
-                cancelPress()
-                phase = GamePhase.WON
-                events += GameEvent.WIN
+            if (score == level.wallCount && boss == null) {
+                val kind = level.boss
+                if (kind != null && bossesDefeated == 0) {
+                    boss = BossFight(kind)
+                } else {
+                    cancelPress()
+                    phase = GamePhase.WON
+                    events += GameEvent.WIN
+                }
             }
             return
         }
-        while (walls.last().x < WIDTH + 560f) {
+        if (boss != null) return
+        if (!bossPending && elapsed >= nextBossAt) bossPending = true
+        if (bossPending) {
+            // Walls already in the sky clear out before the boss arrives.
+            if (walls.all { it.scored }) spawnBoss()
+            return
+        }
+        spawnWalls()
+    }
+
+    private fun spawnWalls() {
+        while ((walls.lastOrNull()?.x ?: 0f) < WIDTH + 560f) {
             val progress = dawnProgress()
             val chance = gustChance()
             val gustBeforeWall = chance > 0f && !lastGapHadGust && random.nextFloat() < chance
@@ -357,13 +481,20 @@ class GameCore(
                     390f
                 }
             val spacing = minSpacing + random.nextInt(0, 3) * 18f
-            val previousWall = walls.last()
-            val nextX = previousWall.x + spacing
-            val center = (walls.last().weakCenter + random.nextInt(-68, 69)).coerceIn(TOP + 120f, BOTTOM - 120f)
+            val previousWall = walls.lastOrNull()
+            // After a boss the sky is empty, so the next wall starts just off screen.
+            val previousX = previousWall?.x ?: (WIDTH - 230f)
+            val nextX = previousX + spacing
+            val previousCenter = previousWall?.baseCenter ?: 350f
+            val drifting = driftChance().let { it > 0f && random.nextFloat() < it }
+            val amplitude = if (drifting) 28f + 30f * progress else 0f
+            val center =
+                (previousCenter + random.nextInt(-68, 69))
+                    .coerceIn(TOP + 120f + amplitude, BOTTOM - 120f - amplitude)
             if (gustBeforeWall) {
                 gusts +=
                     WindGust(
-                        previousWall.x + WALL_WIDTH + GUST_LEAD,
+                        previousX + WALL_WIDTH + GUST_LEAD,
                         GUST_WIDTH,
                         if (random.nextBoolean()) -1 else 1,
                         nextWallId,
@@ -373,9 +504,11 @@ class GameCore(
                 Wall(
                     nextWallId++,
                     nextX,
-                    weakCenter = center,
+                    baseCenter = center,
                     weakHalfHeight = 80f - 44f * progress,
                     openingHeight = 164f - 32f * progress,
+                    driftAmplitude = amplitude,
+                    driftPhase = if (drifting) random.nextFloat() * 6.283185f else 0f,
                 )
             lastGapHadGust = gustBeforeWall
         }

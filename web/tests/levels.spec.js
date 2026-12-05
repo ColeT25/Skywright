@@ -13,10 +13,10 @@ test("clearing First Flight unlocks Paper Maze across reloads", async ({
   await levels.press("Enter");
   await expect(page.getByRole("button", { name: /Paper Maze/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: /Crosswinds/ })).toBeDisabled();
-  await page.getByRole("button", { name: "First Flight" }).press("Enter");
+  await page.getByRole("button", { name: "1-1 First Flight" }).press("Enter");
   await page.clock.runFor(1600);
   await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
-  await expect(page.locator("#details")).toHaveText("First Flight");
+  await expect(page.locator("#details")).toHaveText("1-1 First Flight");
   await page.getByRole("button", { name: "Fly again" }).press("Enter");
 
   // Each row gives the input times for one wall. Hold on the first input to cut
@@ -51,7 +51,7 @@ test("clearing First Flight unlocks Paper Maze across reloads", async ({
   await page.getByRole("button", { name: "Next level" }).press("Enter");
   await page.clock.runFor(1600);
   await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
-  await expect(page.locator("#details")).toHaveText("Paper Maze");
+  await expect(page.locator("#details")).toHaveText("1-2 Paper Maze");
 
   await page.getByRole("button", { name: "Main menu" }).press("Enter");
   await expect(levels).toBeFocused();
@@ -59,6 +59,41 @@ test("clearing First Flight unlocks Paper Maze across reloads", async ({
   await page.reload();
   await expect(levels).toBeEnabled();
   await levels.press("Enter");
-  await expect(page.getByRole("button", { name: "Paper Maze" })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "1-2 Paper Maze" }),
+  ).toBeEnabled();
   await expect(page.getByRole("button", { name: /Crosswinds/ })).toBeDisabled();
+});
+
+test("chapters page through the campaign and end in bosses", async ({
+  page,
+}) => {
+  await page.goto("/?unlock");
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  // The picker opens on the furthest unlocked chapter.
+  await expect(page.locator("#chapter-title")).toHaveText("Chapter 3 · Drift");
+  await expect(page.locator("#level-options button")).toHaveCount(5);
+  await expect(page.locator("#chapter-next")).toBeDisabled();
+  const raven = page.getByRole("button", { name: "3-5 Night Raven" });
+  await expect(raven).toBeEnabled();
+  await expect(raven).toHaveClass(/boss-level/);
+  await page.getByRole("button", { name: "Previous chapter" }).click();
+  await page.getByRole("button", { name: "Previous chapter" }).click();
+  await expect(page.locator("#chapter-title")).toHaveText("Chapter 1 · Dusk");
+  await expect(page.locator("#chapter-prev")).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "1-5 Grey Owl" }),
+  ).toBeEnabled();
+});
+
+test("the boss shortcut starts an Endless fight on localhost", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.goto("/?boss");
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
+  // Without flapping the moth falls, so the run ends during the fight.
+  await page.clock.runFor(4000);
+  await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
+  await expect(page.locator("#details")).toContainText("Sunrise 0%");
 });

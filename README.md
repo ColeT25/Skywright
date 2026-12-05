@@ -13,12 +13,31 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/build/site
 
 Open `http://localhost:8000/`. Press Escape or use the pause button to pause. The browser saves your best score and settings. On HTTPS or localhost, the game can be played offline after the service worker caches it.
 
+### Local development
+
+For quick iteration, run the development server. It rebuilds and reloads the page whenever a Kotlin or resource file changes:
+
+```sh
+bash ./gradlew -p web jsBrowserDevelopmentRun --continuous
+```
+
+Then open `http://localhost:8080/`. To check the production build without Python, run `npm --prefix web run serve` after `jsBrowserDistribution` and open `http://127.0.0.1:4173/`. To play on a phone on the same network, run `node web/tests/serve.js 4173 0.0.0.0` and open `http://<your computer's IP>:4173/`.
+
+On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
+
+- `?unlock` unlocks every level for this visit.
+- `?level=2-5` starts chapter 2, level 5 directly.
+- `?boss` starts Endless with the next boss already flying in. `?boss=kestrel` or `?boss=raven` picks the bird.
+
+On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
+
 ## How to play
 
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
 
-- **Levels** starts with First Flight, followed by Paper Maze and Crosswinds. Clear the last wall to unlock the next level. Retrying keeps the same layout.
-- **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best.
+- **Levels** has three chapters of five levels: Dusk, Windward, and Drift. Chapter 2 leans on wind, and Chapter 3 adds target bands that drift up and down, so time the release. Clear a level to unlock the next one. Retrying keeps the same layout.
+- Each chapter ends with a **boss bird**: the Grey Owl, the Kestrel, and the Night Raven. Between dives, glide and release to hit it with an air burst. Before it dives, a red lane flashes at the moth's height; fly out of that lane. The Kestrel and Raven dive twice in a row, and the Raven stirs up drafts.
+- **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best. Drifting bands start appearing after the first minute. Every two to three minutes of flight, a boss arrives; defeating it adds 5 to your score. The dawn clock pauses during boss fights.
 - A quick tap flaps upward without firing. Gravity pulls you back down.
 - Keep a finger down for about a fifth of a second to unfold the moth's wings and glide. The glide slopes downward and gradually speeds up the passing walls. Releasing eases the walls back to the current pace. A dashed line shows where a burst would go and turns cyan when aligned with a glowing band.
 - Release a glide to fire at the moth's height **at release**. The burst targets the nearest visible closed wall. A miss flashes red; a hit cuts a fixed doorway **centered on that wall's target marker**. Only one burst can be in flight, and the gust takes 0.9 seconds to recharge.
