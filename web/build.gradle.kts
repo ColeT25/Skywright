@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 // command-line version) each build their own program on top of it.
 plugins {
     kotlin("multiplatform") version "2.0.21" apply false
-    id("com.diffplug.spotless") version "7.2.1"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 subprojects {
