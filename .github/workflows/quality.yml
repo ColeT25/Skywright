@@ -52,6 +52,7 @@ jobs:
           name: skywright-quality-reports
           path: |
             web/build/coverage/report
+            !web/build/coverage/report/tmp
             web/build/reports/tests/jsNodeTest
             web/build/playwright/results
           if-no-files-found: ignore

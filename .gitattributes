@@ -1,0 +1,6 @@
+# Check text out with LF everywhere, so Prettier and ktlint see the same files
+# on Windows as in CI. Windows batch files need CRLF to run.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jar binary
