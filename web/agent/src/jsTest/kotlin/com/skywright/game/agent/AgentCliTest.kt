@@ -1,5 +1,6 @@
 package com.skywright.game.agent
 
+import com.skywright.game.BossKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -29,7 +30,7 @@ class AgentCliTest {
     @Test fun aSessionCarriesAFlightAcrossCommands() {
         val store = MemoryStore()
         assertEquals("1-1 First Flight", store.run("new", "1-1").state().flight)
-        store.run("wait", "0.2s").state()
+        store.run("wait", "200").state()
         val state = store.run("flap").state()
         assertEquals(500, state.timeMs)
         assertEquals("flap", (state.events as Array<String>).single())
@@ -72,6 +73,32 @@ class AgentCliTest {
         assertEquals("playing", store.run("retry").state().phase)
     }
 
+    @Test fun pressAndReleaseWorkAcrossInvocations() {
+        val store = MemoryStore()
+        store.run("new", "1-1", "--free")
+        assertEquals(
+            true,
+            store
+                .run("press")
+                .state()
+                .moth.held,
+        )
+        val gliding = store.run("wait", "250").state()
+        assertEquals(true, gliding.moth.gliding)
+        assertEquals("wall", gliding.aim.target)
+        assertEquals(true, gliding.aim.aligned)
+        val released = store.run("release").state()
+        assertEquals("fire", (released.events as Array<String>).single())
+        assertEquals(null, released.aim)
+    }
+
+    @Test fun helpIsAvailableAsACommandOrAnOption() {
+        val store = MemoryStore()
+        assertTrue(store.run("help").output.contains("THE STATE"))
+        assertTrue(store.run("new", "--help").output.contains("TIMING"))
+        assertTrue(store.files.isEmpty())
+    }
+
     @Test fun mistakesExplainThemselves() {
         val store = MemoryStore()
         assertTrue(store.run().output.contains("COMMANDS"))
@@ -109,6 +136,48 @@ class AgentCliTest {
             assertEquals(1, result.exitCode)
             assertTrue(result.output.contains(message), result.output)
         }
+    }
+
+    @Test fun draftsDriftingBandsAndOpeningsAppearInTheState() {
+        val windy = AgentRun(RunSetup("1-3", turnTicks = 0))
+        windy.core.invincible = true
+        var sawDraft = false
+        while (!sawDraft && windy.tick < 1200) {
+            windy.perform(Command.Wait(10))
+            sawDraft = JSON.parse<dynamic>(observe(windy)).drafts.length as Int > 0
+        }
+        assertTrue(sawDraft)
+
+        val drifting = AgentRun(RunSetup("3-1", turnTicks = 0))
+        drifting.core.invincible = true
+        var bandVy: Any? = null
+        while (bandVy == null && drifting.tick < 1200) {
+            drifting.perform(Command.Wait(10))
+            val walls = JSON.parse<dynamic>(observe(drifting)).walls as Array<dynamic>
+            bandVy = walls.firstOrNull { it.bandVy != null }?.bandVy
+        }
+        assertTrue(bandVy is Number)
+
+        val opened = AgentRun(RunSetup("1-1", turnTicks = 0))
+        opened.perform(Command.Glide(12))
+        opened.perform(Command.Wait(30))
+        val wall = (JSON.parse<dynamic>(observe(opened)).walls as Array<dynamic>).first()
+        assertTrue(wall.opening != null && wall.band == null)
+    }
+
+    @Test fun volleyWarningsShowTheOpeningAndLanes() {
+        val run = AgentRun(RunSetup("endless", turnTicks = 0))
+        run.core.invincible = true
+        run.core.summonBoss(BossKind.NIGHT_RAVEN)
+        var volley: dynamic = null
+        while (volley == null && run.tick < 3600) {
+            run.perform(Command.Wait(5))
+            val charging = JSON.parse<dynamic>(observe(run)).boss?.charging
+            if (charging?.attack == "volley") volley = charging
+        }
+        assertNotNull(volley)
+        assertTrue((volley.lanes as Array<Number>).isNotEmpty())
+        assertTrue(volley.opening is Number)
     }
 
     @Test fun bossWarningsAppearInTheState() {

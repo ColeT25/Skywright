@@ -9,7 +9,11 @@
   "per-file": true,
   "lines": 95,
   "include": [
-    "**/src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout,BossFight}.kt",
-    "../../../../../src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout,BossFight}.kt"
+    "**/core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight}.kt",
+    "**/site/src/jsMain/kotlin/com/skywright/game/ScreenLayout.kt",
+    "**/agent/src/jsMain/kotlin/com/skywright/game/agent/{AgentRun,AgentCli,Observation}.kt",
+    "../../../../../core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight}.kt",
+    "../../../../../site/src/jsMain/kotlin/com/skywright/game/ScreenLayout.kt",
+    "../../../../../agent/src/jsMain/kotlin/com/skywright/game/agent/{AgentRun,AgentCli,Observation}.kt"
   ]
 }

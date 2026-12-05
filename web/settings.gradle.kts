@@ -10,3 +10,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "skywright-web"
+
+include("core", "site", "agent")

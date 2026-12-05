@@ -79,6 +79,18 @@ class AgentRunTest {
         assertFailsWith<IllegalStateException> { run.perform(Command.Flap) }
     }
 
+    @Test fun aCrashDuringTheTurnOrAGlideLeavesNoDanglingInput() {
+        val slow = AgentRun(RunSetup("1-1", turnTicks = 600))
+        slow.perform(Command.Flap)
+        assertEquals(GamePhase.OVER, slow.core.phase)
+        assertTrue(slow.inputs.isEmpty())
+
+        val long = AgentRun(RunSetup("1-1", turnTicks = 0))
+        long.perform(Command.Glide(600))
+        assertEquals(GamePhase.OVER, long.core.phase)
+        assertEquals(listOf(Input(0, true)), long.inputs)
+    }
+
     @Test fun unknownFlightsAreRejected() {
         assertFailsWith<IllegalArgumentException> { RunSetup("4-1") }
         assertFailsWith<IllegalArgumentException> { RunSetup("1-1", turnTicks = -1) }
