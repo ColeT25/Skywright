@@ -38,9 +38,9 @@ private fun dispatch(
     args: ParsedArgs,
     store: SessionStore,
 ): String {
-    val name = args.positional.firstOrNull() ?: return HELP
+    val name = args.positional.firstOrNull() ?: return help()
     val path = args.options["session"] ?: DEFAULT_SESSION
-    if (name == "help") return HELP
+    if (name == "help") return help()
     if (name == "new") {
         val setup = newSetup(args)
         return save(AgentRun(setup), store, path)
@@ -188,7 +188,9 @@ private fun wholeNumber(value: dynamic): Int {
     return number.toInt()
 }
 
-private val HELP =
+// A function rather than a val: the generated getter of a top-level val never runs,
+// and its source map spans the whole text, which coverage then counts as unrun.
+private fun help(): String =
     """
     Skywright agent CLI: play Skywright one command at a time.
 
