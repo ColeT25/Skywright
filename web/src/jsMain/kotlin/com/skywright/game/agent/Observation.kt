@@ -1,0 +1,177 @@
+package com.skywright.game.agent
+
+import com.skywright.game.BossFight
+import com.skywright.game.BossKind
+import com.skywright.game.BossMove
+import com.skywright.game.BossState
+import com.skywright.game.Campaign
+import com.skywright.game.GameCore
+import com.skywright.game.GamePhase
+import kotlin.math.cos
+import kotlin.math.roundToInt
+
+/**
+ * Describes in numbers what a player could see on screen right now. Only
+ * on-screen objects are listed, and nothing the renderer doesn't show, such as
+ * time until impact, is worked out for the agent. Positions use the game's
+ * 360 x 720 coordinates, with y growing downward.
+ */
+fun observe(run: AgentRun): String {
+    val core = run.core
+    val setup = run.setup
+    val level = Campaign.level(setup.flight)
+    val fields = linkedMapOf<String, Any?>()
+    fields["flight"] =
+        when {
+            level != null -> "${level.code} ${level.title}"
+            core.bossRush -> "Boss rush"
+            else -> "Endless (seed ${setup.seed})"
+        }
+    fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
+    fields["phase"] =
+        when (core.phase) {
+            GamePhase.PLAYING -> "playing"
+            GamePhase.OVER -> "crashed"
+            GamePhase.WON -> "won"
+            else -> core.phase.name.lowercase()
+        }
+    fields["timeMs"] = run.tick * 1000 / AgentRun.TICKS_PER_SECOND
+    fields["events"] = core.events.map { it.name.lowercase() }
+    fields["score"] =
+        when {
+            core.bossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
+            level != null -> "${core.score}/${level.wallCount} walls"
+            else -> "${core.score}"
+        }
+    if (level == null && !core.bossRush) fields["sunrise"] = percent(core.dawnProgress())
+    fields["moth"] =
+        linkedMapOf(
+            "x" to GameCore.BIRD_X,
+            "y" to core.birdY,
+            "vy" to core.birdVy,
+            "radius" to GameCore.BIRD_RADIUS,
+            "held" to run.holding,
+            "gliding" to core.gliding,
+        )
+    fields["gust"] =
+        when {
+            core.pulses.isNotEmpty() -> core.pulses.first().let { linkedMapOf("status" to "in flight", "x" to it.x, "y" to it.y) }
+            core.shotCooldown > 0f ->
+                linkedMapOf("status" to "recharging", "charged" to percent(1f - core.shotCooldown / GameCore.SHOT_COOLDOWN))
+            else -> linkedMapOf("status" to "ready")
+        }
+    // The aiming line only appears while gliding.
+    if (core.gliding && core.phase == GamePhase.PLAYING) {
+        fields["aim"] =
+            linkedMapOf(
+                "target" to (
+                    if (core.targetWall() != null) {
+                        "wall"
+                    } else if (core.bossTarget() != null) {
+                        "boss"
+                    } else {
+                        "none"
+                    }
+                ),
+                "aligned" to (core.canFire() && core.aimAligned()),
+            )
+    }
+    fields["sky"] = linkedMapOf("top" to GameCore.TOP, "bottom" to GameCore.BOTTOM, "width" to GameCore.WIDTH, "scroll" to core.wallSpeed())
+    fields["walls"] =
+        core.walls.filter { it.x < GameCore.WIDTH && it.x + GameCore.WALL_WIDTH > 0f }.map { wall ->
+            val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to GameCore.WALL_WIDTH)
+            val gap = wall.gapCenter
+            if (gap == null) {
+                entry["band"] =
+                    linkedMapOf("top" to wall.weakCenter - wall.weakHalfHeight, "bottom" to wall.weakCenter + wall.weakHalfHeight)
+                if (wall.driftAmplitude != 0f) {
+                    entry["drift"] = wall.driftAmplitude
+                    entry["bandVy"] = wall.driftAmplitude * GameCore.DRIFT_RATE * cos(wall.driftPhase)
+                }
+            } else {
+                val half = core.gapHeight(wall) / 2f
+                entry["opening"] = linkedMapOf("top" to gap - half, "bottom" to gap + half)
+            }
+            entry
+        }
+    fields["drafts"] =
+        core.gusts.filter { it.x < GameCore.WIDTH && it.x + it.width > 0f }.map {
+            linkedMapOf(
+                "x" to it.x,
+                "width" to it.width,
+                "push" to (
+                    if (it.direction <
+                        0
+                    ) {
+                        "up"
+                    } else {
+                        "down"
+                    }
+                ),
+                "strength" to percent(it.strength),
+            )
+        }
+    fields["boss"] = core.boss?.let(::describeBoss)
+    return toJson(fields)
+}
+
+private fun describeBoss(boss: BossFight): Map<String, Any?> {
+    val entry =
+        linkedMapOf<String, Any?>(
+            "name" to boss.kind.title,
+            "health" to "${boss.health}/${boss.kind.health}",
+            "enraged" to boss.enraged,
+            "state" to
+                when (boss.state) {
+                    BossState.TELEGRAPH -> "dive warning"
+                    BossState.SWOOP -> "diving"
+                    BossState.CHARGE -> "charging"
+                    else -> boss.state.name.lowercase()
+                },
+        )
+    if (boss.x - boss.radius < GameCore.WIDTH) {
+        entry["x"] = boss.x
+        entry["y"] = boss.y
+        entry["radius"] = boss.radius
+    }
+    if (boss.state == BossState.TELEGRAPH) {
+        entry["diveLane"] = linkedMapOf("top" to boss.targetY - boss.radius, "bottom" to boss.targetY + boss.radius)
+    }
+    when (boss.charging) {
+        BossMove.BLAST -> entry["charging"] = linkedMapOf("attack" to "blast", "progress" to percent(boss.chargeProgress))
+        BossMove.VOLLEY ->
+            entry["charging"] =
+                linkedMapOf(
+                    "attack" to "volley",
+                    "progress" to percent(boss.chargeProgress),
+                    "opening" to boss.volleyGap,
+                    "lanes" to boss.volleyHeights(),
+                )
+        else -> Unit
+    }
+    entry["shots"] =
+        boss.shots.filter { it.x - it.radius < GameCore.WIDTH }.map { shot ->
+            linkedMapOf<String, Any?>("x" to shot.x, "y" to shot.y, "vx" to shot.vx, "vy" to shot.vy, "radius" to shot.radius).apply {
+                shot.laneY?.let { put("lane", it) }
+            }
+        }
+    return entry
+}
+
+private fun percent(fraction: Float): String = "${(fraction * 100).roundToInt()}%"
+
+/** One top-level field per line keeps the output easy to skim in a terminal. */
+internal fun toJson(fields: Map<String, Any?>): String =
+    fields.entries.joinToString(",\n", "{\n", "\n}") { (key, value) -> "${jsonValue(key)}: ${jsonValue(value)}" }
+
+internal fun jsonValue(value: Any?): String =
+    when (value) {
+        null -> "null"
+        is Boolean -> value.toString()
+        // Tenths of a pixel are finer than anything the game can tell apart.
+        is Number -> ((value.toDouble() * 10).roundToInt() / 10.0).toString()
+        is String -> JSON.stringify(value)
+        is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (key, item) -> "${jsonValue(key.toString())}:${jsonValue(item)}" }
+        is Iterable<*> -> value.joinToString(",", "[", "]") { jsonValue(it) }
+        else -> JSON.stringify(value.toString())
+    }

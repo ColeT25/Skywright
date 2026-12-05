@@ -10,3 +10,4 @@ local.properties
 *.idsig
 *.aab
 .private/
+skywright-session.json
