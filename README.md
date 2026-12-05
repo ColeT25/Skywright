@@ -86,15 +86,16 @@ GitHub Actions runs the checks on pull requests and pushes to `main`. To run the
 ```sh
 npm --prefix web ci
 npm --prefix web run format:check
-bash ./gradlew -p web --warning-mode fail spotlessCheck jsBrowserDistribution
+bash ./gradlew -p web --warning-mode fail spotlessCheck jsBrowserDistribution agentDistribution
 npm --prefix web run test:coverage
+npm --prefix web run test:agent
 npm --prefix web exec -- playwright install chromium
 npm --prefix web run test:browser
 ```
 
 Use `bash ./gradlew -p web spotlessApply` to format Kotlin and `npm --prefix web run format` to format the handwritten web files. Kotlin compilation enables progressive mode and treats warnings as errors.
 
-The Node tests must cover at least 95% of lines in each of `GameCore.kt` and `ScreenLayout.kt`. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to both files and writes the report to `web/build/coverage/report/index.html`.
+The Node tests must cover at least 95% of lines in each of `GameCore.kt`, `BossFight.kt`, `ScreenLayout.kt`, and the agent CLI's `AgentRun.kt`, `AgentCli.kt`, and `Observation.kt`. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to each of those files and writes the report to `web/build/coverage/report/index.html`. `NodeCli.kt`, which only connects the CLI to Node's arguments and files, is checked instead by `test:agent`, which runs the packaged CLI the way an agent would. On Windows, local line coverage can read a few points lower than CI for the same code, so CI's result is the one that counts.
 
 Browser tests cover keyboard and touch controls, clearing a wall and restarting, canceling a held shot by pausing, saving the sound setting, and reloading offline.
 
@@ -104,10 +105,12 @@ Configure Cloudflare Git builds from the repository root with `bash web/build-cl
 
 ## Project structure
 
-- `web/src/jsMain/kotlin/` contains the game simulation, layout, renderer, audio, and browser input. The `agent` package holds the command-line version, which runs from the same build when Node starts it.
-- `web/src/jsMain/resources/` contains the static page, icons, and offline service worker.
-- `web/src/jsTest/kotlin/` contains the Kotlin game and layout tests.
-- `web/tests/` contains the Playwright browser tests.
+The Gradle build in `web/` has three modules, each with its Kotlin code in `src/jsMain/kotlin/` and tests in `src/jsTest/kotlin/`:
+
+- `web/core/` contains the game simulation: walls, physics, bosses, and the campaign. It uses no browser or Node APIs.
+- `web/site/` contains the browser game: layout, renderer, audio, input, and the tutorial. `site/src/jsMain/resources/` holds the static page, icons, and offline service worker.
+- `web/agent/` contains the command-line version for agents.
+- `web/tests/` contains the Playwright browser tests, the agent CLI smoke test, and the coverage check.
 
 ## Archived Android releases
 

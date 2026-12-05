@@ -36,9 +36,12 @@ jobs:
       - name: Check Kotlin, build the site, and measure test coverage
         run: |
           bash web/with-build-java.sh bash -e -c '
-            bash ./gradlew -p web --no-daemon --warning-mode fail spotlessCheck jsBrowserDistribution
+            bash ./gradlew -p web --no-daemon --warning-mode fail spotlessCheck jsBrowserDistribution agentDistribution
             npm --prefix web run test:coverage
           '
+      - name: Smoke-test the agent CLI
+        working-directory: web
+        run: npm run test:agent
       - name: Install Chromium
         working-directory: web
         run: npx playwright install --with-deps --only-shell chromium

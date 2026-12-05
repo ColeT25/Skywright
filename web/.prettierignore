@@ -1,3 +1,4 @@
 build/
 kotlin-js-store/
 package-lock.json
+.gradle/

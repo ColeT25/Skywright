@@ -6,6 +6,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "serve": "node tests/serve.js",
+    "test:agent": "node tests/agent-smoke.js",
     "test:browser": "playwright test",
     "test:coverage": "c8 bash ../gradlew -p . --no-daemon --warning-mode fail -Pkotlin.incremental.js.ir=false jsNodeTest --rerun && node tests/verify-coverage.js"
   },

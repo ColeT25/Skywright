@@ -1,11 +1,11 @@
 package com.skywright.game.agent
 
-/** True when the compiled game is running under Node rather than in a page. */
-internal fun runningInNode(): Boolean =
-    js("typeof process !== 'undefined' && process.release != null && process.release.name === 'node'") as Boolean
-
-/** Runs the agent CLI with the process's arguments and the real file system. */
-internal fun runNodeCli() {
+/**
+ * Runs the agent CLI with the process's arguments and the real file system.
+ * Everything else lives in [runCommand], which the tests drive directly; the
+ * smoke test runs this file through the packaged CLI.
+ */
+fun main() {
     val process: dynamic = js("process")
     val fs: dynamic = process.getBuiltinModule("node:fs")
     val store =
