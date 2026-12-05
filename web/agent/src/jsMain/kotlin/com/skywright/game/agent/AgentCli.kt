@@ -207,10 +207,16 @@ private fun help(): String =
       the band you fired from. Fly through the opening to score. A burst fired
       outside the band misses.
 
-      Holding for 180 ms or more turns into a glide. The moth falls more slowly
-      and the walls speed up a little. Releasing a glide fires, using the
-      moth's height at release. Only one burst flies at a time, and the gust
-      takes 0.9 s to recharge. A hold shorter than 180 ms is just a flap.
+      Every hold starts with a flap. Holding for 180 ms or more turns it into
+      a glide: the moth falls more slowly and the walls speed up a little.
+      Releasing a glide fires, using the moth's height at release. Only one
+      burst flies at a time, and the gust takes 0.9 s to recharge. A hold
+      shorter than 180 ms is just a flap.
+
+      A burst flies straight right at 520 pixels per second and is judged
+      when it arrives, not when you release. A drifting band or a moving bird
+      can move into or out of its path while it flies, so aim for where the
+      target will be.
 
       Some bands drift up and down. Drafts push the moth up or down while it is
       inside them. Boss levels end with a bird after the last wall. Hit it with
@@ -231,7 +237,8 @@ private fun help(): String =
       new <flight> [--free] [--turn-ms N] [--seed N]
                       Start a flight: a level from 1-1 to 3-5, endless, or rush.
       flap            Flap once.
-      glide <time>    Hold for <time>, then release. 180 ms or more fires.
+      glide <time>    Flap, hold for <time>, then release. 180 ms or more
+                      glides and fires.
       wait <time>     Let time pass without input.
       press           Start holding (a flap, then a glide after 180 ms).
       release         Let go; fires if the hold has become a glide.
@@ -250,7 +257,7 @@ private fun help(): String =
       moth   y, vy (pixels per second; negative is upward), held, gliding.
       gust   ready, recharging, or in flight.
       aim    only while gliding: what a release would target, and whether
-             the moth is aligned with it.
+             the moth is aligned with it right now.
       sky    the edges, and "scroll": how fast walls approach, in pixels per
              second.
       walls  walls on screen: "x" is the left edge; "band" is the target of a
