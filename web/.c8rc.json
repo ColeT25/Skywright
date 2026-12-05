@@ -9,7 +9,7 @@
   "per-file": true,
   "lines": 95,
   "include": [
-    "**/src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout}.kt",
-    "../../../../../src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout}.kt"
+    "**/src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout,BossFight}.kt",
+    "../../../../../src/jsMain/kotlin/com/skywright/game/{GameCore,ScreenLayout,BossFight}.kt"
   ]
 }

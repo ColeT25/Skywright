@@ -5,6 +5,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "serve": "node tests/serve.js",
     "test:browser": "playwright test",
     "test:coverage": "c8 --temp-directory \"$PWD/build/coverage/raw\" bash ../gradlew -p . --no-daemon --warning-mode fail -Pkotlin.incremental.js.ir=false jsNodeTest --rerun && node tests/verify-coverage.js"
   },

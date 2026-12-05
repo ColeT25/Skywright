@@ -7,7 +7,7 @@ const reportUrl = new URL(
 );
 const coverage = JSON.parse(readFileSync(reportUrl, "utf8"));
 
-for (const name of ["GameCore", "ScreenLayout"]) {
+for (const name of ["GameCore", "ScreenLayout", "BossFight"]) {
   const sourceUrl = new URL(
     `../src/jsMain/kotlin/com/skywright/game/${name}.kt`,
     import.meta.url,

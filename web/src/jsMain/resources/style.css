@@ -210,6 +210,31 @@ button:disabled {
   border-color: var(--mint);
 }
 
+.chapter-nav {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(100%, 17rem);
+}
+
+.chapter-step {
+  width: 44px;
+  padding: 0;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.chapter-step:disabled {
+  visibility: hidden;
+}
+
+#level-options .boss-level:not(:disabled) {
+  border-color: #ffa195b0;
+  color: var(--coral);
+  font-weight: 700;
+}
+
 .tutorial-exit {
   position: absolute;
   top: calc(0.75rem + env(safe-area-inset-top, 0px));
@@ -321,5 +346,18 @@ button:disabled {
 
   #levels {
     grid-column: 1 / -1;
+  }
+
+  #level-picker .menu-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 30rem);
+  }
+
+  #level-picker .boss-level {
+    grid-column: 1 / -1;
+  }
+
+  #level-picker .flight-help {
+    display: none;
   }
 }

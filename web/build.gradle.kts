@@ -43,6 +43,12 @@ rootProject.plugins.withType<NodeJsRootPlugin> {
     rootProject.extensions.getByType<NodeJsRootExtension>().download = false
 }
 
+// Kotlin writes Windows path separators into the generated lock, so local
+// Windows builds skip storing it. CI and Cloudflare build on Linux.
+if (System.getProperty("os.name").startsWith("Windows")) {
+    tasks.matching { it.name == "kotlinStorePackageLock" }.configureEach { enabled = false }
+}
+
 tasks.withType<KotlinCompilationTask<*>>().configureEach {
     compilerOptions {
         allWarningsAsErrors.set(true)

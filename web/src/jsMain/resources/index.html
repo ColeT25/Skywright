@@ -82,7 +82,28 @@
         hidden
       >
         <h1 id="level-heading" tabindex="-1">Levels</h1>
-        <p class="flight-help">Clear a level to unlock the next one.</p>
+        <div class="chapter-nav">
+          <button
+            id="chapter-prev"
+            class="secondary chapter-step"
+            type="button"
+            aria-label="Previous chapter"
+          >
+            ‹
+          </button>
+          <p id="chapter-title" class="eyebrow" aria-live="polite"></p>
+          <button
+            id="chapter-next"
+            class="secondary chapter-step"
+            type="button"
+            aria-label="Next chapter"
+          >
+            ›
+          </button>
+        </div>
+        <p class="flight-help">
+          Clear a level to unlock the next one. Each chapter ends with a boss.
+        </p>
         <div id="level-options" class="menu-actions"></div>
         <button id="level-back" class="secondary" type="button">Back</button>
       </section>

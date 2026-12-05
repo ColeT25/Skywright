@@ -1,5 +1,7 @@
 package com.skywright.game.web
 
+import com.skywright.game.BossKind
+import com.skywright.game.Campaign
 import com.skywright.game.FlightLevel
 import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
@@ -13,6 +15,7 @@ import org.w3c.dom.HTMLCanvasElement
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.events.KeyboardEvent
 import org.w3c.dom.pointerevents.PointerEvent
+import org.w3c.dom.url.URLSearchParams
 import kotlin.math.roundToInt
 
 private const val TIME_STEP = 1.0 / 60
@@ -66,16 +69,32 @@ private class BrowserGame(
     private val canVibrate = jsTypeOf(window.navigator.asDynamic().vibrate) == "function"
 
     private var savedBest = readSetting("best")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    private var unlockedLevels = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, FlightLevel.entries.size) ?: 1
+    private var unlockedLevels = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, Campaign.levels.size) ?: 1
     private var game = GameCore().apply { best = savedBest }
+    private val chapterTitle = element<HTMLElement>("chapter-title")
+    private val chapterPrev = element<HTMLButtonElement>("chapter-prev")
+    private val chapterNext = element<HTMLButtonElement>("chapter-next")
+    private var shownChapter = 0
     private val levelButtons =
-        FlightLevel.entries.map { level ->
+        List(Campaign.chapters.maxOf { it.levels.size }) { slot ->
             (document.createElement("button") as HTMLButtonElement).apply {
                 type = "button"
-                className = "secondary"
-                addEventListener("click", { startLevel(level) })
+                addEventListener("click", {
+                    Campaign.chapters[shownChapter]
+                        .levels
+                        .getOrNull(slot)
+                        ?.let { startLevel(it) }
+                })
                 levelOptions.appendChild(this)
             }
+        }
+
+    /** Testing shortcuts, honored only on a local development server. */
+    private val devParams =
+        if (window.location.hostname == "localhost" || window.location.hostname == "127.0.0.1") {
+            URLSearchParams(window.location.search)
+        } else {
+            null
         }
     private var tutorial: FlightTutorial? = null
     private val core: GameCore get() = tutorial?.core ?: game
@@ -106,6 +125,8 @@ private class BrowserGame(
         action.addEventListener("click", { runAction() })
         levelsButton.addEventListener("click", { showLevels() })
         levelBack.addEventListener("click", { closeLevels() })
+        chapterPrev.addEventListener("click", { showChapter(shownChapter - 1) })
+        chapterNext.addEventListener("click", { showChapter(shownChapter + 1) })
         mainMenu.addEventListener("click", { showMainMenu() })
         tutorialButton.addEventListener("click", { startTutorial() })
         tutorialExit.addEventListener("click", { leaveTutorial() })
@@ -141,7 +162,24 @@ private class BrowserGame(
 
         resize()
         syncInterface()
+        applyDevShortcuts()
         scheduleFrame()
+    }
+
+    /** `?unlock`, `?level=2-5`, and `?boss[=kestrel|raven]` speed up local play-testing. */
+    private fun applyDevShortcuts() {
+        val params = devParams ?: return
+        if (params.has("unlock")) unlockedLevels = Campaign.levels.size
+        val level = params.get("level")?.let(Campaign::level)
+        if (level != null) {
+            startLevel(level)
+        } else if (params.has("boss")) {
+            // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird.
+            val name = params.get("boss").orEmpty().lowercase()
+            val kind = BossKind.entries.firstOrNull { name.isNotEmpty() && it.name.lowercase().contains(name) }
+            runAction()
+            if (kind == null) game.summonBoss() else game.summonBoss(kind)
+        }
     }
 
     private fun resize() {
@@ -281,14 +319,27 @@ private class BrowserGame(
 
     private fun showLevels() {
         cancelInput()
-        levelButtons.forEachIndexed { index, button ->
-            val title = FlightLevel.entries[index].title
-            button.disabled = index >= unlockedLevels
-            button.textContent = if (button.disabled) "$title (locked)" else title
-        }
+        showChapter(Campaign.levels[unlockedLevels - 1].chapter - 1)
         panel.hidden = true
         levelPicker.hidden = false
         levelHeading.focus()
+    }
+
+    private fun showChapter(index: Int) {
+        shownChapter = index.coerceIn(0, Campaign.chapters.lastIndex)
+        val chapter = Campaign.chapters[shownChapter]
+        chapterTitle.textContent = "Chapter ${chapter.number} · ${chapter.title}"
+        chapterPrev.disabled = shownChapter == 0
+        chapterNext.disabled = shownChapter == Campaign.chapters.lastIndex
+        levelButtons.forEachIndexed { slot, button ->
+            val level = chapter.levels.getOrNull(slot)
+            button.hidden = level == null
+            if (level == null) return@forEachIndexed
+            button.disabled = level.index >= unlockedLevels
+            button.className = if (level.boss != null) "secondary boss-level" else "secondary"
+            val name = "${level.code} ${level.title}"
+            button.textContent = if (button.disabled) "$name (locked)" else name
+        }
     }
 
     private fun closeLevels() {
@@ -383,8 +434,8 @@ private class BrowserGame(
             writeSetting("best", savedBest.toString())
         }
         val next = game.level?.next
-        if (next != null && next.ordinal >= unlockedLevels && GameEvent.WIN in game.events) {
-            unlockedLevels = next.ordinal + 1
+        if (next != null && next.index >= unlockedLevels && GameEvent.WIN in game.events) {
+            unlockedLevels = next.index + 1
             writeSetting("levels-unlocked", unlockedLevels.toString())
         }
         for (event in core.events) {
@@ -392,7 +443,8 @@ private class BrowserGame(
             if (canVibrate && vibrationOn) {
                 when (event) {
                     GameEvent.FLAP, GameEvent.FIRE -> window.navigator.asDynamic().vibrate(12)
-                    GameEvent.HIT, GameEvent.WIN -> window.navigator.asDynamic().vibrate(55)
+                    GameEvent.BOSS_HIT -> window.navigator.asDynamic().vibrate(30)
+                    GameEvent.HIT, GameEvent.WIN, GameEvent.BOSS_DOWN -> window.navigator.asDynamic().vibrate(55)
                     else -> Unit
                 }
             }
@@ -447,8 +499,15 @@ private class BrowserGame(
             GamePhase.OVER, GamePhase.WON -> {
                 val won = phase == GamePhase.WON
                 val level = game.level
+                val campaignDone = won && level?.next == null
                 eyebrow.textContent = if (won) "Flight complete" else "Run ended"
-                heading.textContent = if (won) "Level clear" else "Sky closed"
+                heading.textContent =
+                    when {
+                        campaignDone -> "Campaign clear"
+                        won && level?.boss != null -> "Boss defeated"
+                        won -> "Level clear"
+                        else -> "Sky closed"
+                    }
                 score.textContent = core.score.toString()
                 scoreCaption.textContent =
                     if (level != null) {
@@ -459,7 +518,18 @@ private class BrowserGame(
                         "Walls cleared"
                     }
                 action.textContent = if (won && level?.next != null) "Next level" else "Fly again"
-                details.textContent = level?.title ?: "Sunrise ${(core.dawnProgress() * 100).toInt()}% · Best $savedBest"
+                val bosses =
+                    when (core.bossesDefeated) {
+                        0 -> ""
+                        1 -> " · 1 boss"
+                        else -> " · ${core.bossesDefeated} bosses"
+                    }
+                details.textContent =
+                    if (level != null) {
+                        "${level.code} ${level.title}"
+                    } else {
+                        "Sunrise ${(core.dawnProgress() * 100).toInt()}% · Best $savedBest$bosses"
+                    }
             }
             GamePhase.PLAYING -> Unit
         }

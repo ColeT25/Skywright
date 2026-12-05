@@ -150,7 +150,7 @@ class GameCoreTest {
     @Test fun aPulseOutsideTheWeakBandDoesNotOpenTheWallAndCanBeRetried() {
         val game = GameCore()
         game.walls.clear()
-        game.walls += Wall(99, 340f, weakCenter = 500f, weakHalfHeight = 30f)
+        game.walls += Wall(99, 340f, baseCenter = 500f, weakHalfHeight = 30f)
         game.start()
         game.beginPress()
         game.endPress(0.2f)
@@ -265,10 +265,28 @@ class GameCoreTest {
         var heldFrames = 0
         var sunriseScore: Int? = null
         val encounteredGusts = mutableSetOf<Int>()
-        repeat(18_800) { frame ->
+        var firstDriftAt: Float? = null
+        var firstBossAt: Float? = null
+        var bossStartedAt = 0f
+        repeat(19_800) { frame ->
             if (game.phase == GamePhase.PLAYING) {
                 heldFrames = guide(game, frame, heldFrames)
+                val hadBoss = game.boss != null
+                val scoreBefore = game.score
                 game.update(1f / 60f)
+                val boss = game.boss
+                if (!hadBoss && boss != null) {
+                    if (firstBossAt == null) firstBossAt = game.elapsed
+                    bossStartedAt = game.elapsed
+                    assertTrue(game.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
+                }
+                if (boss != null) assertEquals(bossStartedAt, game.elapsed, "The dawn clock waits during a fight")
+                if (hadBoss && boss == null) {
+                    assertEquals(scoreBefore + GameCore.BOSS_BONUS, game.score)
+                    assertEquals(game.score, game.best)
+                    assertTrue(game.nextBossAt - game.elapsed in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+                }
+                if (firstDriftAt == null && game.walls.any { it.driftAmplitude > 0f }) firstDriftAt = game.elapsed
                 if (sunriseScore == null && game.dawnProgress() == 1f) sunriseScore = game.score
                 game.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
                 if (game.phase == GamePhase.OVER) {
@@ -281,20 +299,124 @@ class GameCoreTest {
         assertTrue(game.score > checkNotNull(sunriseScore))
         assertTrue(encounteredGusts.isNotEmpty(), "The route must exercise wind, not just ordinary walls")
         assertEquals(0.16f, game.gustChance(), 0.001f)
+        assertTrue(checkNotNull(firstDriftAt) >= 60f, "Drifting bands wait for the first minute")
+        // Walls already in flight clear out before the boss arrives, which takes a few seconds.
+        assertTrue(checkNotNull(firstBossAt) in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL + 10f, "$firstBossAt")
+        assertTrue(game.bossesDefeated >= 1)
+    }
+
+    @Test fun releasingWithOnlyABossInViewFiresAtIt() {
+        val game = GameCore()
+        game.start()
+        game.summonBoss()
+        assertTrue(game.walls.isEmpty())
+        val boss = checkNotNull(game.boss)
+        assertFalse(game.canFire(), "The boss is still off screen")
+        assertEquals(null, game.aimX())
+        repeat(80) {
+            if (game.birdY > 350f && game.birdVy > 0f) game.flap()
+            game.update(1f / 60f)
+        }
+        assertEquals(BossState.HOVER, boss.state)
+        assertTrue(game.canFire())
+        assertEquals(boss.x - BossFight.RADIUS, game.aimX())
+        assertEquals(boss.aligned(game.birdY), game.aimAligned())
+        game.summonBoss()
+        assertEquals(boss, game.boss, "Summoning again keeps the current fight")
+
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        assertEquals(GameCore.BOSS_TARGET, game.pulses.single().targetId)
+        game.events.clear()
+        repeat(40) { game.update(1f / 60f) }
+        assertTrue(game.pulses.isEmpty())
+        assertTrue(GameEvent.MISS in game.events || GameEvent.BOSS_HIT in game.events)
+    }
+
+    @Test fun stayingInTheDiveLaneEndsTheRun() {
+        val game = GameCore()
+        game.start()
+        game.summonBoss()
+        repeat(1_200) {
+            if (game.phase == GamePhase.PLAYING) {
+                if (game.birdY > 300f && game.birdVy > 0f) game.flap()
+                game.update(1f / 60f)
+            }
+        }
+        assertEquals(GamePhase.OVER, game.phase)
+        assertEquals(BossState.SWOOP, game.boss?.state)
+        assertTrue(GameEvent.HIT in game.events)
+    }
+
+    @Test fun simulationRecordsDescribeThemselvesForTestFailures() {
+        val records =
+            listOf(
+                Wall(1, 200f, baseCenter = 300f, driftAmplitude = 20f, driftPhase = 1f),
+                Pulse(1, 100f, 300f),
+                Spark(1f, 2f, 3f, 4f, 0.5f, warm = true),
+                WindGust(10f, GameCore.GUST_WIDTH, -1, 2),
+            )
+        records.forEach { record ->
+            assertTrue(record.toString().isNotEmpty())
+            assertEquals(record.hashCode(), record.hashCode())
+            assertNotEquals<Any>(record, "not a record")
+        }
+        val wall = records[0] as Wall
+        assertEquals(wall, wall.copy())
+        assertNotEquals(wall, wall.copy(driftPhase = 2f))
+        val spark = records[2] as Spark
+        assertEquals(3f, spark.vx)
+        assertEquals(4f, spark.vy)
+        assertEquals(GameCore.GUST_WIDTH, (records[3] as WindGust).width)
+        assertEquals(-1, GameCore.BOSS_TARGET)
+        assertEquals(5, GameCore.BOSS_BONUS)
+    }
+
+    @Test fun summoningIsOnlyForEndless() {
+        val game = GameCore(level = Campaign.levels.first())
+        game.summonBoss()
+        assertEquals(null, game.boss)
+        assertEquals(6, game.walls.size)
+    }
+
+    @Test fun driftingBandsSwayAndTheDoorwayOpensWhereTheBandWas() {
+        val game = GameCore()
+        game.start()
+        game.walls.clear()
+        val wall = Wall(99, 300f, baseCenter = 350f, weakHalfHeight = 200f, driftAmplitude = 40f)
+        game.walls += wall
+        assertEquals(350f, wall.weakCenter)
+        game.update(0.25f)
+        val swayed = wall.weakCenter
+        assertNotEquals(350f, swayed)
+        assertEquals(350f + 40f * kotlin.math.sin(GameCore.DRIFT_RATE * 0.25f), swayed, 0.01f)
+        assertEquals(wall.weakCenterIn(0.5f), Wall(1, 0f, baseCenter = 350f, driftAmplitude = 40f).weakCenterIn(0.75f), 0.01f)
+        game.beginPress()
+        repeat(12) { game.update(1f / 60f) }
+        game.endPress(0.2f)
+        repeat(30) { game.update(1f / 60f) }
+        val opened = checkNotNull(wall.gapCenter)
+        repeat(10) { game.update(1f / 60f) }
+        assertEquals(opened, wall.gapCenter, "An opened doorway stops moving")
+        assertEquals(opened, game.lastCutY)
     }
 
     @Test fun everyLevelCanBeClearedThroughItsFinalWall() {
-        for (level in FlightLevel.entries) {
+        for (level in Campaign.levels) {
             val game = GameCore(level = level)
             game.start()
             var heldFrames = 0
             var failureState = level.title
-            repeat(2_700) { frame ->
+            var bossArrivedAtScore: Int? = null
+            repeat(3_600) { frame ->
                 if (game.phase == GamePhase.PLAYING) {
                     heldFrames = guide(game, frame, heldFrames)
                     game.update(1f / 60f)
+                    if (bossArrivedAtScore == null && game.boss != null) bossArrivedAtScore = game.score
                     if (game.phase == GamePhase.OVER) {
-                        failureState = "${level.title} frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()}"
+                        failureState =
+                            "$level frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()} " +
+                            "boss=${game.boss?.state}@${game.boss?.y}"
                     }
                 }
             }
@@ -302,11 +424,19 @@ class GameCoreTest {
             assertEquals(level.wallCount, game.score)
             assertEquals(0, game.best)
             assertEquals(1, game.events.count { it == GameEvent.WIN })
+            assertEquals(1f, game.dawnProgress(), 0.001f)
+            if (level.boss == null) {
+                assertEquals(null, bossArrivedAtScore)
+            } else {
+                assertEquals(level.wallCount, bossArrivedAtScore, "$level boss waits for the last wall")
+                assertEquals(1, game.bossesDefeated)
+                assertEquals(null, game.boss)
+            }
         }
     }
 
     @Test fun retryRestoresTheAuthoredWallsAndBothWindDirections() {
-        val game = GameCore(level = FlightLevel.CROSSWINDS)
+        val game = GameCore(level = checkNotNull(Campaign.level("1-3")))
         val initialWalls = game.walls.map { it.copy() }
         val initialGusts = game.gusts.map { it.copy() }
         assertEquals(listOf(-1, 1), initialGusts.map { it.direction })
@@ -339,14 +469,46 @@ class GameCoreTest {
             game.walls.firstOrNull {
                 it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH
             }
-        val desiredY = wall?.gapCenter ?: wall?.weakCenter?.plus(35f) ?: 350f
+        val boss = game.boss
+        if (wall == null && boss != null && !boss.defeated) return fightBoss(game, boss, frame)
         val target = game.targetWall()
-        if (target != null && game.canFire() &&
-            game.birdY in (target.weakCenter + 20f)..(target.weakCenter + 70f)
+        // Lead drifting bands: the hold takes 0.2 s and the burst still has to travel.
+        val lead = target?.let { 0.2f + (it.x - GameCore.BIRD_X) / GameCore.PULSE_SPEED } ?: 0f
+        val aimCenter = target?.weakCenterIn(lead)
+        val desiredY = wall?.gapCenter ?: wall?.weakCenterIn(lead)?.plus(35f) ?: 350f
+        if (target != null && aimCenter != null && game.canFire() &&
+            game.birdY in (aimCenter + 20f)..(aimCenter + 70f)
         ) {
             game.beginPress()
             return 1
         }
+        if (frame > 0 && game.birdY > desiredY + 8f && game.birdVy > 0f) game.flap()
+        return 0
+    }
+
+    /** Leaves the locked dive lane, otherwise lines up a burst with the boss's bob. */
+    private fun fightBoss(
+        game: GameCore,
+        boss: BossFight,
+        frame: Int,
+    ): Int {
+        val desiredY =
+            when (boss.state) {
+                BossState.TELEGRAPH, BossState.SWOOP ->
+                    if (boss.targetY > 300f) boss.targetY - 110f else boss.targetY + 110f
+                else -> {
+                    val lead = 0.2f + (boss.x - BossFight.RADIUS - GameCore.BIRD_X) / GameCore.PULSE_SPEED
+                    val aimY = boss.hoverYIn(lead)
+                    if (game.canFire() && boss.state == BossState.HOVER &&
+                        boss.stateTime < boss.kind.hoverSeconds - lead &&
+                        game.birdY - 37f in (aimY - 16f)..(aimY + 16f)
+                    ) {
+                        game.beginPress()
+                        return 1
+                    }
+                    aimY + 37f
+                }
+            }
         if (frame > 0 && game.birdY > desiredY + 8f && game.birdVy > 0f) game.flap()
         return 0
     }

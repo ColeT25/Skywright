@@ -1,5 +1,8 @@
 package com.skywright.game.web
 
+import com.skywright.game.BossFight
+import com.skywright.game.BossKind
+import com.skywright.game.BossState
 import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
 import com.skywright.game.ScreenLayout
@@ -66,6 +69,7 @@ internal class BrowserRenderer(
         ctx.clip()
         core.gusts.forEach { drawWindGust(it, ambient) }
         core.walls.forEach { drawWall(core, it, ambient) }
+        core.boss?.let { drawBoss(it, ambient) }
         drawGuideAndPulses(core, ambient)
         core.sparks.forEach { spark ->
             fill(if (spark.warm) coral else cyan, (spark.life * 300).toInt().coerceIn(0, 255))
@@ -275,9 +279,9 @@ internal class BrowserRenderer(
         ambient: Float,
     ) {
         if (core.gliding && core.phase == GamePhase.PLAYING) {
-            val target = core.targetWall()
+            val targetX = core.aimX()
             val ready = core.canFire()
-            val aligned = target != null && abs(core.birdY - target.weakCenter) <= target.weakHalfHeight
+            val aligned = core.aimAligned()
             val aimColor =
                 if (!ready) {
                     cream
@@ -287,16 +291,12 @@ internal class BrowserRenderer(
                     coral
                 }
             val aimAlpha = if (ready) 195 else 70
-            val endX = target?.x?.coerceAtMost(350f) ?: 346f
+            val endX = targetX?.coerceAtMost(350f) ?: 346f
             stroke(aimColor, aimAlpha, 1.5f)
-            var lineX = GameCore.BIRD_X + 19f
-            while (lineX < endX) {
-                line(lineX, core.birdY, minOf(lineX + 8f, endX), core.birdY)
-                lineX += 14f
-            }
-            if (target != null) {
+            dashed(GameCore.BIRD_X + 19f, endX, core.birdY)
+            if (targetX != null) {
                 stroke(aimColor, aimAlpha, 2.2f)
-                circle(target.x, core.birdY, 7f + sin(ambient * 9f))
+                circle(targetX, core.birdY, 7f + sin(ambient * 9f))
             }
         }
         if (core.guideLife > 0f) {
@@ -310,6 +310,123 @@ internal class BrowserRenderer(
             circle(pulse.x, pulse.y, 9f + 2f * sin(ambient * 18f))
             fill(cream)
             circle(pulse.x, pulse.y, 3.5f)
+        }
+    }
+
+    private fun drawBoss(
+        boss: BossFight,
+        ambient: Float,
+    ) {
+        if (boss.x > GameCore.WIDTH + 60f) return
+        val telegraphing = boss.state == BossState.TELEGRAPH
+        if (telegraphing) {
+            // The dive lane flashes so the player knows which height to leave.
+            val beat = 0.5f + 0.5f * sin(ambient * 18f)
+            fill(coral, (22 + 34 * beat).toInt())
+            rect(0f, boss.targetY - BossFight.RADIUS, boss.x, boss.targetY + BossFight.RADIUS)
+            stroke(coral, (120 + 110 * beat).toInt(), 2f)
+            dashed(0f, boss.x - 30f, boss.targetY)
+        }
+        val (body, wing) =
+            when (boss.kind) {
+                BossKind.GREY_OWL -> rgb(168, 166, 186) to rgb(118, 118, 146)
+                BossKind.KESTREL -> rgb(214, 132, 86) to rgb(150, 86, 62)
+                BossKind.NIGHT_RAVEN -> rgb(48, 42, 78) to rgb(30, 27, 54)
+            }
+        val diving = boss.state == BossState.SWOOP
+        val lift =
+            when {
+                diving -> 0.2f
+                boss.defeated -> -0.4f
+                else -> sin(ambient * if (telegraphing) 15f else 8f)
+            }
+        ctx.save()
+        ctx.translate(boss.x.toDouble(), boss.y.toDouble())
+        if (boss.defeated) ctx.rotate(boss.spin.toDouble())
+        fill(if (boss.hitFlash > 0f) cream else coral, if (boss.hitFlash > 0f) 150 else 24)
+        circle(0f, 0f, 36f)
+        val sweep = if (diving) 14f else 0f
+        fill(wing, 200)
+        bossWing(-lift * 0.7f, 28f, sweep + 4f)
+        fill(body)
+        poly(12f, -3f, 34f, -11f, 36f, 7f, 12f, 4f)
+        oval(-22f, -12f, 18f, 12f)
+        circle(-19f, -5f, 11f)
+        when (boss.kind) {
+            BossKind.GREY_OWL -> {
+                fill(cream, 120)
+                circle(-21f, -5f, 7.5f)
+                fill(body)
+                poly(-26f, -14f, -23f, -23f, -18f, -14f)
+            }
+            BossKind.KESTREL -> {
+                fill(dark, 170)
+                poly(-22f, -2f, -20f, 9f, -17f, -1f)
+            }
+            BossKind.NIGHT_RAVEN -> {
+                stroke(cream, 120, 1.5f)
+                oval(-22f, -12f, 18f, 12f)
+            }
+        }
+        fill(gold)
+        poly(-29f, -8f, -40f, -3f, -28f, -1f)
+        if (telegraphing) {
+            fill(coral, 120)
+            circle(-22f, -7f, 6f)
+        }
+        fill(if (telegraphing) coral else cream)
+        circle(-22f, -7f, 2.8f)
+        fill(wing)
+        bossWing(lift, 34f, sweep)
+        if (boss.kind == BossKind.NIGHT_RAVEN) {
+            stroke(cream, 110, 1.2f)
+            bossWing(lift, 34f, sweep)
+        }
+        ctx.restore()
+    }
+
+    /** A near-side wing; [lift] runs from -1 (down) to 1 (raised). */
+    private fun bossWing(
+        lift: Float,
+        span: Float,
+        sweep: Float,
+    ) {
+        val tipY = -span * lift
+        ctx.beginPath()
+        ctx.moveTo(-10.0, -2.0)
+        ctx.bezierCurveTo(
+            -4.0,
+            (tipY * 0.7f - 4f).toDouble(),
+            (10f + sweep).toDouble(),
+            tipY.toDouble(),
+            (24f + sweep).toDouble(),
+            (
+                tipY +
+                    2f
+            ).toDouble(),
+        )
+        ctx.bezierCurveTo((16f + sweep).toDouble(), (tipY * 0.4f).toDouble(), 12.0, 4.0, 6.0, 3.0)
+        ctx.closePath()
+        paintPath()
+    }
+
+    private fun poly(vararg points: Float) {
+        ctx.beginPath()
+        ctx.moveTo(points[0].toDouble(), points[1].toDouble())
+        for (index in 2 until points.size step 2) ctx.lineTo(points[index].toDouble(), points[index + 1].toDouble())
+        ctx.closePath()
+        paintPath()
+    }
+
+    private fun dashed(
+        fromX: Float,
+        toX: Float,
+        y: Float,
+    ) {
+        var x = fromX
+        while (x < toX) {
+            line(x, y, minOf(x + 8f, toX), y)
+            x += 14f
         }
     }
 
@@ -351,10 +468,21 @@ internal class BrowserRenderer(
             label(time, 47f, 43f, 17f, cream, titleFace)
         } else {
             label("LEVEL", 47f, 22f, 10f, cyan, bodyFace)
-            label("${level.ordinal + 1}", 47f, 43f, 17f, cream, titleFace)
+            label(level.code, 47f, 43f, 17f, cream, titleFace)
         }
-        val score = if (level == null) "${core.score}" else "${core.score}/${level.wallCount}"
-        label(score, 180f, 35f, 29f, cream, titleFace)
+        val boss = core.boss
+        if (boss == null) {
+            val score = if (level == null) "${core.score}" else "${core.score}/${level.wallCount}"
+            label(score, 180f, 35f, 29f, cream, titleFace)
+        } else {
+            label(boss.kind.title.uppercase(), 180f, 22f, 11f, coral, titleFace)
+            val total = boss.kind.health
+            for (index in 0 until total) {
+                val x = 180f + (index - (total - 1) / 2f) * 17f
+                fill(if (index < boss.health) coral else cream, if (index < boss.health) 235 else 55)
+                circle(x, 36f, 5.5f)
+            }
+        }
         fill(cream, 45)
         roundRect(108f, 47f, 272f, 52f, 3f)
         fill(gold)
