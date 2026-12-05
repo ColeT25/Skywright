@@ -7,6 +7,8 @@ import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import com.skywright.game.ScreenLayout
+import com.skywright.game.agent.runNodeCli
+import com.skywright.game.agent.runningInNode
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.CanvasRenderingContext2D
@@ -23,6 +25,11 @@ private const val MAX_FRAME_STEPS = 6
 private val pageIsHidden: Boolean get() = document.asDynamic().hidden == true
 
 fun main() {
+    // The same build doubles as the agent CLI when Node runs it.
+    if (runningInNode()) {
+        runNodeCli()
+        return
+    }
     val canvas = element<HTMLCanvasElement>("sky")
     val context = canvas.getContext("2d") as? CanvasRenderingContext2D
     if (context == null) {

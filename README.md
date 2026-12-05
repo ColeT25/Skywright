@@ -34,6 +34,28 @@ On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
 
 On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
 
+## Agent play
+
+An AI agent, or anyone at a terminal, can play through a command-line version that runs the same simulation as the browser. Build it once:
+
+```sh
+bash ./gradlew -p web agentDistribution
+node web/build/agent/skywright.js help
+```
+
+Each command plays one move, prints what is on screen as JSON, and saves the flight to `skywright-session.json` in the current directory:
+
+```sh
+node web/build/agent/skywright.js new 1-1
+node web/build/agent/skywright.js glide 300ms
+node web/build/agent/skywright.js flap
+node web/build/agent/skywright.js wait 0.2s
+```
+
+By default every command first lets 150 ms of game time pass before its input lands, so the world keeps moving while the agent decides, much like a player's reaction time. `new 1-1 --turn-ms 250` changes that cost, and `new 1-1 --free` stops time between commands. Flights can be a level code, `endless` (with `--seed N`), or `rush`. `help` explains the rules, the commands, and every field of the state.
+
+The session file records only the setup and the presses and releases with their simulation ticks, and each command replays them, so a run is fully reproducible.
+
 ## How to play
 
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
@@ -82,7 +104,7 @@ Configure Cloudflare Git builds from the repository root with `bash web/build-cl
 
 ## Project structure
 
-- `web/src/jsMain/kotlin/` contains the game simulation, layout, renderer, audio, and browser input.
+- `web/src/jsMain/kotlin/` contains the game simulation, layout, renderer, audio, and browser input. The `agent` package holds the command-line version, which runs from the same build when Node starts it.
 - `web/src/jsMain/resources/` contains the static page, icons, and offline service worker.
 - `web/src/jsTest/kotlin/` contains the Kotlin game and layout tests.
 - `web/tests/` contains the Playwright browser tests.

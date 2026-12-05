@@ -60,6 +60,19 @@ tasks.named<Kotlin2JsCompile>("compileTestDevelopmentExecutableKotlinJs") {
     compilerOptions.sourceMapEmbedSources.set(JsSourceMapEmbedMode.SOURCE_MAP_SOURCE_CONTENT_ALWAYS)
 }
 
+// The agent CLI is the production build run by Node. Its own package.json keeps
+// web/package.json's "type": "module" from making Node load it as an ES module.
+val agentDistribution by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Packages the agent CLI into build/agent; run it with `node web/build/agent/skywright.js help`."
+    from(tasks.named("jsProductionExecutableCompileSync"))
+    include("*.js", "*.js.map")
+    exclude("service-worker.js")
+    rename("skywright-web\\.js$", "skywright.js")
+    into(layout.buildDirectory.dir("agent"))
+    doLast { destinationDir.resolve("package.json").writeText("{ \"type\": \"commonjs\" }\n") }
+}
+
 spotless {
     kotlin {
         target("src/**/*.kt")
