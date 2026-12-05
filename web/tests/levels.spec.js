@@ -97,3 +97,30 @@ test("the boss shortcut starts an Endless fight on localhost", async ({
   await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
   await expect(page.locator("#details")).toContainText("Sunrise 0%");
 });
+
+test("boss rush appears once unlocked and ends on a crash", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.goto("/");
+  const rush = page.getByRole("button", { name: "Boss rush" });
+  await expect(
+    page.getByRole("button", { name: "Levels", exact: true }),
+  ).toBeEnabled();
+  await expect(rush).toBeHidden();
+
+  await page.evaluate(() =>
+    localStorage.setItem("skywright.rush-unlocked", "true"),
+  );
+  await page.reload();
+  await rush.click();
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
+  await page.clock.runFor(4000);
+  await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
+  await expect(page.locator("#score-caption")).toHaveText(
+    "of 3 bosses defeated",
+  );
+  await expect(page.locator("#details")).toHaveText(
+    "Defeat all 3 birds to set a time.",
+  );
+});

@@ -28,6 +28,9 @@ On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
 - `?unlock` unlocks every level for this visit.
 - `?level=2-5` starts chapter 2, level 5 directly.
 - `?boss` starts Endless with the next boss already flying in. `?boss=kestrel` or `?boss=raven` picks the bird.
+- `?rush` starts a boss rush.
+- `?god` makes the moth unable to crash, so you can watch a boss's full pattern. It combines with the others, as in `?god&boss=raven`.
+- `?enraged` starts the `?boss` bird already enraged, as in `?boss=raven&enraged`.
 
 On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
 
@@ -36,7 +39,14 @@ On Windows, the build skips storing the npm lock file because Kotlin writes Wind
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
 
 - **Levels** has three chapters of five levels: Dusk, Windward, and Drift. Chapter 2 leans on wind, and Chapter 3 adds target bands that drift up and down, so time the release. Clear a level to unlock the next one. Retrying keeps the same layout.
-- Each chapter ends with a **boss bird**: the Grey Owl, the Kestrel, and the Night Raven. Between dives, glide and release to hit it with an air burst. Before it dives, a red lane flashes at the moth's height; fly out of that lane. The Kestrel and Raven dive twice in a row, and the Raven stirs up drafts.
+- Each chapter ends with a **boss bird**. Glide and release to hit it with an air burst whenever it isn't diving.
+  - Before a dive, a red lane flashes at the moth's height; fly out of that lane.
+  - Before an air blast, a glowing ball gathers at the bird's beak. The blast flies from the beak toward where the moth is when it fires. Hitting a calm bird while it charges cancels the attack.
+  - Before a volley, faint lanes show a wall of blasts with one opening, marked by a cyan ring. Fly to the opening. If a draft is pushing you, the opening is always in the direction it pushes.
+  - The large **Grey Owl** is slow and easy to hit, but its dive lane is wide. The small **Kestrel** is fast and dives twice. The **Night Raven** dives, fires volleys and blasts, and stirs up drafts.
+  - The Night Raven is large but dives even faster than the Kestrel, has a tighter hitbox, and chains its attacks without hovering in between.
+  - At low health (the Kestrel's last hit, the Raven's last two), a bird becomes **enraged**. It pauses and roars, the sky turns red and pulses with a heartbeat, the world scrolls faster, and the roar blows away any drafts; an enraged bird raises no new ones. From then on everything the bird does runs 30% faster, though every warning still lasts at least 0.6 seconds, and it fires each blast or volley twice. Hits no longer cancel its charges; a hard ring around the charging ball shows this.
+- **Boss rush** appears on the main menu after you defeat the Night Raven. Fight all three birds in a row on one life; your fastest time is saved.
 - **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best. Drifting bands start appearing after the first minute. Every two to three minutes of flight, a boss arrives; defeating it adds 5 to your score. The dawn clock pauses during boss fights.
 - A quick tap flaps upward without firing. Gravity pulls you back down.
 - Keep a finger down for about a fifth of a second to unfold the moth's wings and glide. The glide slopes downward and gradually speeds up the passing walls. Releasing eases the walls back to the current pace. A dashed line shows where a burst would go and turns cyan when aligned with a glowing band.

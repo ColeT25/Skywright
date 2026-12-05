@@ -34,6 +34,10 @@ internal class BrowserAudio {
                 GameEvent.BOSS_CRY -> Triple(320, 941, 0.220)
                 GameEvent.BOSS_HIT -> Triple(560, 1209, 0.120)
                 GameEvent.BOSS_DOWN -> Triple(440, 1633, 0.380)
+                GameEvent.BOSS_CHARGE -> Triple(240, 480, 0.300)
+                GameEvent.BOSS_FIRE -> Triple(300, 620, 0.140)
+                GameEvent.BOSS_ENRAGE -> Triple(180, 697, 0.500)
+                GameEvent.BOSS_PULSE -> Triple(90, 0, 0.160)
             }
         val now = audio.currentTime as Double
         val gain = audio.createGain()

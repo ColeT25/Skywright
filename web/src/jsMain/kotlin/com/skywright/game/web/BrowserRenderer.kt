@@ -2,6 +2,8 @@ package com.skywright.game.web
 
 import com.skywright.game.BossFight
 import com.skywright.game.BossKind
+import com.skywright.game.BossMove
+import com.skywright.game.BossShot
 import com.skywright.game.BossState
 import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
@@ -58,8 +60,14 @@ internal class BrowserRenderer(
         )
         ctx.translate(layout.offsetX.toDouble(), layout.offsetY.toDouble())
         ctx.scale(layout.scale.toDouble(), layout.scale.toDouble())
+        val boss = core.boss
+        val fury = boss?.fury ?: 0f
+        if (boss?.state == BossState.ENRAGE) {
+            // The roar shakes the whole sky.
+            ctx.translate(sin(ambient * 70f) * 3.0, cos(ambient * 61f) * 2.0)
+        }
 
-        drawSky(ambient, core.dawnProgress(), layout)
+        drawSky(ambient, core.dawnProgress(), layout, fury)
         drawHorizon(ambient, core.distanceTravelled, layout)
 
         // Wide screens show more scenery while preserving the original wall lookahead.
@@ -77,10 +85,11 @@ internal class BrowserRenderer(
         }
         drawMoth(core, ambient)
         ctx.restore()
+        if (fury > 0f) drawFuryPulse(ambient, fury, layout)
 
         if (showHud && core.phase == GamePhase.PLAYING) {
             ctx.translate(0.0, layout.hudShift.toDouble())
-            drawHud(core)
+            drawHud(core, ambient)
         }
     }
 
@@ -88,12 +97,15 @@ internal class BrowserRenderer(
         ambient: Float,
         progress: Float,
         layout: ScreenLayout,
+        fury: Float = 0f,
     ) {
+        // An enraged boss stains the sky red.
+        val stain = fury * 0.55f
         val gradient = ctx.createLinearGradient(0.0, 0.0, 0.0, 720.0)
-        gradient.addColorStop(0.0, blend(rgb(11, 22, 54), rgb(69, 139, 200), progress).css())
-        gradient.addColorStop(1.0 / 3, blend(rgb(31, 45, 88), rgb(115, 173, 218), progress).css())
-        gradient.addColorStop(2.0 / 3, blend(rgb(87, 70, 107), rgb(224, 174, 173), progress).css())
-        gradient.addColorStop(1.0, blend(rgb(180, 103, 116), rgb(255, 199, 137), progress).css())
+        gradient.addColorStop(0.0, blend(blend(rgb(11, 22, 54), rgb(69, 139, 200), progress), rgb(58, 8, 24), stain).css())
+        gradient.addColorStop(1.0 / 3, blend(blend(rgb(31, 45, 88), rgb(115, 173, 218), progress), rgb(96, 18, 38), stain).css())
+        gradient.addColorStop(2.0 / 3, blend(blend(rgb(87, 70, 107), rgb(224, 174, 173), progress), rgb(150, 40, 52), stain).css())
+        gradient.addColorStop(1.0, blend(blend(rgb(180, 103, 116), rgb(255, 199, 137), progress), rgb(214, 70, 62), stain).css())
         ctx.globalAlpha = 1.0
         ctx.fillStyle = gradient
         ctx.fillRect(
@@ -172,11 +184,13 @@ internal class BrowserRenderer(
     ) {
         if (gust.x + gust.width < 0f || gust.x > GameCore.WIDTH) return
         val color = if (gust.direction < 0) cyan else coral
+        // A dispersing draft fades out with its strength.
+        val fade = gust.strength
         val top = GameCore.TOP + 30f
         val bottom = GameCore.BOTTOM - 18f
-        fill(color, 22)
+        fill(color, (22 * fade).toInt())
         roundRect(gust.x, top, gust.x + gust.width, bottom, 28f)
-        stroke(color, 105, 1.5f)
+        stroke(color, (105 * fade).toInt(), 1.5f)
         line(gust.x + 4f, top + 22f, gust.x + 4f, bottom - 22f)
         line(gust.x + gust.width - 4f, top + 22f, gust.x + gust.width - 4f, bottom - 22f)
         label(
@@ -186,6 +200,7 @@ internal class BrowserRenderer(
             10f,
             color,
             bodyFace,
+            (255 * fade).toInt(),
         )
         for (column in 0..2) {
             val x = gust.x + 25f + column * 31f
@@ -194,7 +209,7 @@ internal class BrowserRenderer(
                 val y = top + 36f + if (gust.direction < 0) 510f - travel else travel
                 if (y < top + 35f || y > bottom - 20f) continue
                 val tip = y + gust.direction * 10f
-                stroke(color, 100 + column * 25, 2f)
+                stroke(color, ((100 + column * 25) * fade).toInt(), 2f)
                 line(x, y - gust.direction * 8f, x, tip)
                 line(x - 5f, tip - gust.direction * 5f, x, tip)
                 line(x + 5f, tip - gust.direction * 5f, x, tip)
@@ -317,15 +332,26 @@ internal class BrowserRenderer(
         boss: BossFight,
         ambient: Float,
     ) {
-        if (boss.x > GameCore.WIDTH + 60f) return
+        boss.shots.forEach { drawBossShot(it, ambient) }
+        if (boss.x > GameCore.WIDTH + 60f * boss.kind.scale) return
         val telegraphing = boss.state == BossState.TELEGRAPH
+        val beat = 0.5f + 0.5f * sin(ambient * 18f)
         if (telegraphing) {
             // The dive lane flashes so the player knows which height to leave.
-            val beat = 0.5f + 0.5f * sin(ambient * 18f)
             fill(coral, (22 + 34 * beat).toInt())
-            rect(0f, boss.targetY - BossFight.RADIUS, boss.x, boss.targetY + BossFight.RADIUS)
+            rect(0f, boss.targetY - boss.radius, boss.x, boss.targetY + boss.radius)
             stroke(coral, (120 + 110 * beat).toInt(), 2f)
-            dashed(0f, boss.x - 30f, boss.targetY)
+            dashed(0f, boss.x - boss.radius - 8f, boss.targetY)
+        }
+        val progress = boss.chargeProgress
+        if (boss.charging == BossMove.VOLLEY) {
+            // Faint lanes show where the volley will fly, leaving the opening clear.
+            boss.volleyHeights().forEach { height ->
+                fill(coral, (14 + 46 * progress).toInt())
+                rect(0f, height - 3f, boss.x, height + 3f)
+            }
+            stroke(cyan, (90 + 120 * beat * progress).toInt(), 2f)
+            circle(GameCore.BIRD_X, boss.volleyGap, 16f + 4f * beat)
         }
         val (body, wing) =
             when (boss.kind) {
@@ -340,11 +366,18 @@ internal class BrowserRenderer(
                 boss.defeated -> -0.4f
                 else -> sin(ambient * if (telegraphing) 15f else 8f)
             }
+        val roaring = boss.state == BossState.ENRAGE
+        val furious = boss.enraged || roaring
         ctx.save()
         ctx.translate(boss.x.toDouble(), boss.y.toDouble())
+        ctx.scale(boss.kind.scale.toDouble(), boss.kind.scale.toDouble())
         if (boss.defeated) ctx.rotate(boss.spin.toDouble())
-        fill(if (boss.hitFlash > 0f) cream else coral, if (boss.hitFlash > 0f) 150 else 24)
-        circle(0f, 0f, 36f)
+        when {
+            boss.hitFlash > 0f -> fill(cream, 150)
+            furious -> fill(coral, (60 + 70 * beat).toInt())
+            else -> fill(coral, 24)
+        }
+        circle(0f, 0f, if (roaring) 40f + 6f * beat else 36f)
         val sweep = if (diving) 14f else 0f
         fill(wing, 200)
         bossWing(-lift * 0.7f, 28f, sweep + 4f)
@@ -369,20 +402,84 @@ internal class BrowserRenderer(
             }
         }
         fill(gold)
-        poly(-29f, -8f, -40f, -3f, -28f, -1f)
-        if (telegraphing) {
+        // The beak opens while a blast charges.
+        val gape = progress * 4f
+        poly(-29f, -8f - gape, -40f, -3f - gape, -28f, -3f)
+        poly(-29f, -3f, -38f, -1f + gape, -28f, 0f + gape)
+        val glaring = telegraphing || furious
+        if (glaring) {
             fill(coral, 120)
             circle(-22f, -7f, 6f)
         }
-        fill(if (telegraphing) coral else cream)
+        fill(if (glaring) coral else cream)
         circle(-22f, -7f, 2.8f)
         fill(wing)
         bossWing(lift, 34f, sweep)
         if (boss.kind == BossKind.NIGHT_RAVEN) {
-            stroke(cream, 110, 1.2f)
+            stroke(if (furious) coral else cream, 110, 1.2f)
             bossWing(lift, 34f, sweep)
         }
+        if (boss.charging != null) {
+            // A gathering ball of air at the beak warns that a blast is coming.
+            // Drawn exactly where the blast will leave the beak.
+            fill(coral, (50 + 60 * beat).toInt())
+            circle(BossFight.BEAK_X, BossFight.BEAK_Y, 5f + 11f * progress)
+            fill(cream, 220)
+            circle(BossFight.BEAK_X, BossFight.BEAK_Y, 2f + 5f * progress)
+            if (boss.enraged) {
+                // A hard ring marks an attack that a hit can no longer cancel.
+                stroke(coral, 230, 2.5f)
+                circle(BossFight.BEAK_X, BossFight.BEAK_Y, 9f + 11f * progress)
+            }
+        }
         ctx.restore()
+    }
+
+    /** A red glow at the screen edges that throbs in time with the heartbeat. */
+    private fun drawFuryPulse(
+        ambient: Float,
+        fury: Float,
+        layout: ScreenLayout,
+    ) {
+        val period = BossFight.HEARTBEAT_SECONDS
+        val phase = (ambient % period) / period
+        val throb = (1f - phase * 4f).coerceIn(0f, 1f)
+        val strength = fury * (0.35f + 0.45f * throb)
+        val glow = ctx.createRadialGradient(180.0, 360.0, 170.0, 180.0, 360.0, 520.0)
+        glow.addColorStop(0.0, "rgba(255, 70, 70, 0)")
+        glow.addColorStop(1.0, "rgba(255, 70, 70, $strength)")
+        ctx.globalAlpha = 1.0
+        ctx.fillStyle = glow
+        ctx.fillRect(
+            layout.left.toDouble(),
+            layout.top.toDouble(),
+            (layout.right - layout.left).toDouble(),
+            (layout.bottom - layout.top).toDouble(),
+        )
+    }
+
+    private fun drawBossShot(
+        shot: BossShot,
+        ambient: Float,
+    ) {
+        if (shot.x > GameCore.WIDTH + shot.radius) return
+        // The trail points back along the blast's path.
+        val speed = kotlin.math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy).coerceAtLeast(1f)
+        val backX = -shot.vx / speed
+        val backY = -shot.vy / speed
+        stroke(coral, 90, 2f)
+        line(
+            shot.x + backX * shot.radius,
+            shot.y + backY * shot.radius,
+            shot.x + backX * (shot.radius + 22f),
+            shot.y + backY * (shot.radius + 22f),
+        )
+        fill(coral, 70)
+        circle(shot.x, shot.y, shot.radius + 4f + sin(ambient * 20f + shot.y))
+        fill(coral, 220)
+        circle(shot.x, shot.y, shot.radius * 0.75f)
+        fill(cream, 230)
+        circle(shot.x - 2f, shot.y, shot.radius * 0.35f)
     }
 
     /** A near-side wing; [lift] runs from -1 (down) to 1 (raised). */
@@ -459,9 +556,16 @@ internal class BrowserRenderer(
         ctx.restore()
     }
 
-    private fun drawHud(core: GameCore) {
+    private fun drawHud(
+        core: GameCore,
+        ambient: Float,
+    ) {
         val level = core.level
-        if (level == null) {
+        if (core.bossRush) {
+            val seconds = core.elapsed.toInt()
+            label("RUSH", 47f, 22f, 10f, coral, bodyFace)
+            label("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 47f, 43f, 17f, cream, titleFace)
+        } else if (level == null) {
             val seconds = core.secondsToDawn()
             val time = if (seconds == 0) "Sunrise" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
             label(if (seconds == 0) "ENDLESS" else "DAWN", 47f, 22f, 10f, cyan, bodyFace)
@@ -472,14 +576,31 @@ internal class BrowserRenderer(
         }
         val boss = core.boss
         if (boss == null) {
-            val score = if (level == null) "${core.score}" else "${core.score}/${level.wallCount}"
+            val score =
+                when {
+                    core.bossRush -> "${core.bossesDefeated}/${BossKind.entries.size}"
+                    level == null -> "${core.score}"
+                    else -> "${core.score}/${level.wallCount}"
+                }
             label(score, 180f, 35f, 29f, cream, titleFace)
         } else {
-            label(boss.kind.title.uppercase(), 180f, 22f, 11f, coral, titleFace)
+            val title = if (boss.enraged) "ENRAGED ${boss.kind.title.uppercase()}" else boss.kind.title.uppercase()
+            label(title, 180f, 22f, 11f, coral, titleFace)
             val total = boss.kind.health
             for (index in 0 until total) {
                 val x = 180f + (index - (total - 1) / 2f) * 17f
-                fill(if (index < boss.health) coral else cream, if (index < boss.health) 235 else 55)
+                val alive = index < boss.health
+                val flash = boss.enraged && alive && sin(ambient * 14f) > 0f
+                fill(
+                    if (flash) {
+                        cream
+                    } else if (alive) {
+                        coral
+                    } else {
+                        cream
+                    },
+                    if (alive) 235 else 55,
+                )
                 circle(x, 36f, 5.5f)
             }
         }
@@ -537,8 +658,9 @@ internal class BrowserRenderer(
         size: Float,
         color: Int,
         weight: String,
+        alpha: Int = 255,
     ) {
-        fill(color)
+        fill(color, alpha)
         ctx.font = "$weight ${size}px system-ui, sans-serif"
         ctx.textAlign = CanvasTextAlign.CENTER
         ctx.fillText(value, x.toDouble(), baseline.toDouble())

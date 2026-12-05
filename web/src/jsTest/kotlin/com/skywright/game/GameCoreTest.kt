@@ -3,6 +3,7 @@ package com.skywright.game
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -319,7 +320,7 @@ class GameCoreTest {
         }
         assertEquals(BossState.HOVER, boss.state)
         assertTrue(game.canFire())
-        assertEquals(boss.x - BossFight.RADIUS, game.aimX())
+        assertEquals(boss.x - boss.radius, game.aimX())
         assertEquals(boss.aligned(game.birdY), game.aimAligned())
         game.summonBoss()
         assertEquals(boss, game.boss, "Summoning again keeps the current fight")
@@ -372,6 +373,66 @@ class GameCoreTest {
         assertEquals(5, GameCore.BOSS_BONUS)
     }
 
+    @Test fun bossRushFightsEveryBirdInOrderAgainstTheClock() {
+        val game = GameCore(bossRush = true)
+        assertTrue(game.walls.isEmpty())
+        game.start()
+        game.summonBoss()
+        assertEquals(null, game.boss, "Boss rush brings its own birds")
+        var heldFrames = 0
+        val order = mutableListOf<BossKind>()
+        var failureState = ""
+        val trace = ArrayDeque<String>()
+        repeat(12_000) { frame ->
+            if (game.phase == GamePhase.PLAYING) {
+                heldFrames = guide(game, frame, heldFrames)
+                val before = game.elapsed
+                game.update(1f / 60f)
+                trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/${game.activeGust()?.direction}")
+                if (trace.size > 90) trace.removeFirst()
+                assertTrue(game.elapsed > before, "The rush clock never stops")
+                game.boss?.kind?.let { if (order.lastOrNull() != it) order += it }
+                if (game.phase == GamePhase.OVER) {
+                    val boss = game.boss
+                    failureState =
+                        "frame=$frame y=${game.birdY} boss=${boss?.kind} ${boss?.state} at ${boss?.y} " +
+                        "shots=${boss?.shots?.map { "${it.x},${it.y}" }} gap=${boss?.volleyGap} trace=$trace"
+                }
+            }
+        }
+        assertEquals(GamePhase.WON, game.phase, failureState)
+        assertEquals(BossKind.entries.toList(), order.toList())
+        assertEquals(3, game.score)
+        assertEquals(1f, game.dawnProgress())
+        assertTrue(game.walls.isEmpty())
+        assertEquals(1, game.events.count { it == GameEvent.WIN })
+    }
+
+    @Test fun bossRushCannotBeALevel() {
+        assertFailsWith<IllegalArgumentException> { GameCore(level = Campaign.levels.first(), bossRush = true).reset() }
+    }
+
+    @Test fun anEnragedBossBlowsAwayDraftsAlreadyInTheSky() {
+        val game = GameCore()
+        game.start()
+        game.summonBoss(BossKind.NIGHT_RAVEN)
+        val draft = WindGust(GameCore.BIRD_X - 20f, 400f, 1, 0)
+        game.gusts += draft
+        game.update(1f / 60f)
+        assertFalse(draft.dispersing)
+        assertEquals(1f, draft.strength)
+        checkNotNull(game.boss).provoke()
+        game.update(1f / 60f)
+        assertTrue(draft.dispersing)
+        game.update(1f / 60f)
+        assertTrue(draft.strength < 1f)
+        repeat((GameCore.GUST_DISPERSE_SECONDS * 60).toInt() + 2) {
+            if (game.birdY > 300f && game.birdVy > 0f) game.flap()
+            game.update(1f / 60f)
+        }
+        assertFalse(draft in game.gusts, "The draft is gone once it has faded")
+    }
+
     @Test fun summoningIsOnlyForEndless() {
         val game = GameCore(level = Campaign.levels.first())
         game.summonBoss()
@@ -408,15 +469,20 @@ class GameCoreTest {
             var heldFrames = 0
             var failureState = level.title
             var bossArrivedAtScore: Int? = null
-            repeat(3_600) { frame ->
+            val trace = ArrayDeque<String>()
+            repeat(6_000) { frame ->
                 if (game.phase == GamePhase.PLAYING) {
                     heldFrames = guide(game, frame, heldFrames)
                     game.update(1f / 60f)
+                    trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/$heldFrames")
+                    if (trace.size > 70) trace.removeFirst()
                     if (bossArrivedAtScore == null && game.boss != null) bossArrivedAtScore = game.score
                     if (game.phase == GamePhase.OVER) {
                         failureState =
                             "$level frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()} " +
-                            "boss=${game.boss?.state}@${game.boss?.y}"
+                            "vy=${game.birdVy} gliding=${game.gliding} held=$heldFrames " +
+                            "boss=${game.boss?.state}@${game.boss?.y} t=${game.boss?.stateTime} lane=${game.boss?.targetY} " +
+                            "enraged=${game.boss?.enraged} shots=${game.boss?.shots?.map { "${it.x},${it.y}" }} trace=$trace"
                     }
                 }
             }
@@ -486,22 +552,59 @@ class GameCoreTest {
         return 0
     }
 
-    /** Leaves the locked dive lane, otherwise lines up a burst with the boss's bob. */
+    /** The middle of the widest space between blasts already in flight. */
+    private fun openingIn(heights: List<Float>): Float {
+        val edges = listOf(GameCore.TOP) + heights.sorted() + listOf(GameCore.BOTTOM)
+        val (above, below) = edges.zipWithNext().maxBy { (a, b) -> b - a }
+        return (above + below) / 2f
+    }
+
+    /** Dodges dives and blasts, flies to volley openings, and otherwise lines up a burst. */
     private fun fightBoss(
         game: GameCore,
         boss: BossFight,
         frame: Int,
     ): Int {
+        val incoming = boss.shots.filter { it.x + it.radius > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
+        // Give blasts in flight a wide berth rather than steering back toward the bird.
+        val danger =
+            incoming.firstOrNull {
+                kotlin.math.abs(it.heightAt(GameCore.BIRD_X) - game.birdY) < it.radius + GameCore.BIRD_RADIUS + 70f
+            }
+        if (danger != null && incoming.size <= 2) {
+            // Dodge a single blast by committing to one side: drop below it, or climb above it.
+            val crossing = danger.heightAt(GameCore.BIRD_X)
+            val goDown = game.birdY >= crossing && crossing < GameCore.BOTTOM - 120f
+            if (!goDown && game.birdY > crossing - 60f && game.birdVy > -60f) game.flap()
+            return 0
+        }
         val desiredY =
-            when (boss.state) {
-                BossState.TELEGRAPH, BossState.SWOOP ->
-                    if (boss.targetY > 300f) boss.targetY - 110f else boss.targetY + 110f
+            when {
+                incoming.size > 2 -> openingIn(incoming.map { it.heightAt(GameCore.BIRD_X) })
+                boss.charging == BossMove.VOLLEY -> boss.volleyGap
+                boss.state == BossState.TELEGRAPH || boss.state == BossState.SWOOP -> {
+                    // Leave the lane in the direction a draft is already pushing, if there is room.
+                    val push = game.activeGust()?.direction ?: 0
+                    val goUp =
+                        when {
+                            push > 0 && boss.targetY < GameCore.BOTTOM - 180f -> false
+                            push < 0 && boss.targetY > GameCore.TOP + 180f -> true
+                            else -> boss.targetY > 300f
+                        }
+                    if (goUp) boss.targetY - 110f - boss.radius else boss.targetY + 110f + boss.radius
+                }
                 else -> {
-                    val lead = 0.2f + (boss.x - BossFight.RADIUS - GameCore.BIRD_X) / GameCore.PULSE_SPEED
+                    val lead = 0.2f + (boss.x - boss.radius - GameCore.BIRD_X) / GameCore.PULSE_SPEED
                     val aimY = boss.hoverYIn(lead)
-                    if (game.canFire() && boss.state == BossState.HOVER &&
-                        boss.stateTime < boss.kind.hoverSeconds - lead &&
-                        game.birdY - 37f in (aimY - 16f)..(aimY + 16f)
+                    val window =
+                        when (boss.state) {
+                            BossState.HOVER -> boss.hoverSeconds
+                            BossState.CHARGE -> boss.chargeSeconds
+                            else -> 0f
+                        }
+                    val aim = (boss.hitRadius - 6f).coerceAtMost(24f)
+                    if (game.canFire() && incoming.isEmpty() && boss.stateTime < window - lead &&
+                        game.birdY - 37f in (aimY - aim)..(aimY + aim)
                     ) {
                         game.beginPress()
                         return 1
@@ -509,7 +612,9 @@ class GameCoreTest {
                     aimY + 37f
                 }
             }
-        if (frame > 0 && game.birdY > desiredY + 8f && game.birdVy > 0f) game.flap()
+        // Far below the target, flap again before the last flap has peaked.
+        val climbing = game.birdVy > 0f || (game.birdY > desiredY + 80f && game.birdVy > -120f)
+        if (frame > 0 && game.birdY > desiredY + 8f && climbing) game.flap()
         return 0
     }
 }

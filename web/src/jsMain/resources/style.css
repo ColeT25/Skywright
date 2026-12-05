@@ -229,7 +229,8 @@ button:disabled {
   visibility: hidden;
 }
 
-#level-options .boss-level:not(:disabled) {
+#level-options .boss-level:not(:disabled),
+#boss-rush {
   border-color: #ffa195b0;
   color: var(--coral);
   font-weight: 700;
