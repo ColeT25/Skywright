@@ -43,6 +43,7 @@ private class BrowserGame(
     private val topInset = element<HTMLElement>("safe-inset")
     private val action = element<HTMLButtonElement>("action")
     private val levelsButton = element<HTMLButtonElement>("levels")
+    private val rushButton = element<HTMLButtonElement>("boss-rush")
     private val mainMenu = element<HTMLButtonElement>("main-menu")
     private val levelPicker = element<HTMLElement>("level-picker")
     private val levelHeading = element<HTMLElement>("level-heading")
@@ -70,6 +71,10 @@ private class BrowserGame(
 
     private var savedBest = readSetting("best")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
     private var unlockedLevels = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, Campaign.levels.size) ?: 1
+    private var rushUnlocked = readSetting("rush-unlocked") == "true"
+
+    /** The fastest boss rush, in seconds. */
+    private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
     private var game = GameCore().apply { best = savedBest }
     private val chapterTitle = element<HTMLElement>("chapter-title")
     private val chapterPrev = element<HTMLButtonElement>("chapter-prev")
@@ -124,6 +129,7 @@ private class BrowserGame(
 
         action.addEventListener("click", { runAction() })
         levelsButton.addEventListener("click", { showLevels() })
+        rushButton.addEventListener("click", { startRush() })
         levelBack.addEventListener("click", { closeLevels() })
         chapterPrev.addEventListener("click", { showChapter(shownChapter - 1) })
         chapterNext.addEventListener("click", { showChapter(shownChapter + 1) })
@@ -166,20 +172,29 @@ private class BrowserGame(
         scheduleFrame()
     }
 
-    /** `?unlock`, `?level=2-5`, and `?boss[=kestrel|raven]` speed up local play-testing. */
+    /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
     private fun applyDevShortcuts() {
         val params = devParams ?: return
-        if (params.has("unlock")) unlockedLevels = Campaign.levels.size
-        val level = params.get("level")?.let(Campaign::level)
-        if (level != null) {
-            startLevel(level)
-        } else if (params.has("boss")) {
-            // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird.
-            val name = params.get("boss").orEmpty().lowercase()
-            val kind = BossKind.entries.firstOrNull { name.isNotEmpty() && it.name.lowercase().contains(name) }
-            runAction()
-            if (kind == null) game.summonBoss() else game.summonBoss(kind)
+        if (params.has("unlock")) {
+            unlockedLevels = Campaign.levels.size
+            rushUnlocked = true
+            displayedPhase = null
+            syncInterface()
         }
+        val level = params.get("level")?.let(Campaign::level)
+        when {
+            level != null -> startLevel(level)
+            params.has("rush") -> startRush()
+            params.has("boss") -> {
+                // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird.
+                val name = params.get("boss").orEmpty().lowercase()
+                val kind = BossKind.entries.firstOrNull { name.isNotEmpty() && it.name.lowercase().contains(name) }
+                runAction()
+                if (kind == null) game.summonBoss() else game.summonBoss(kind)
+            }
+        }
+        if (params.has("god")) game.invincible = true
+        if (params.has("enraged")) game.boss?.provoke()
     }
 
     private fun resize() {
@@ -348,6 +363,11 @@ private class BrowserGame(
         levelsButton.focus()
     }
 
+    private fun startRush() {
+        game = GameCore(bossRush = true)
+        runAction()
+    }
+
     private fun startLevel(level: FlightLevel) {
         levelPicker.hidden = true
         game = GameCore(level = level)
@@ -438,13 +458,27 @@ private class BrowserGame(
             unlockedLevels = next.index + 1
             writeSetting("levels-unlocked", unlockedLevels.toString())
         }
+        if (GameEvent.WIN in game.events) {
+            if (game.level != null && game.level?.next == null && !rushUnlocked) {
+                rushUnlocked = true
+                writeSetting("rush-unlocked", "true")
+            }
+            val best = rushBest
+            if (game.bossRush && (best == null || game.elapsed < best)) {
+                rushBest = game.elapsed
+                writeSetting("rush-best", game.elapsed.toString())
+            }
+        }
         for (event in core.events) {
             if (soundOn) audio.play(event)
             if (canVibrate && vibrationOn) {
                 when (event) {
                     GameEvent.FLAP, GameEvent.FIRE -> window.navigator.asDynamic().vibrate(12)
                     GameEvent.BOSS_HIT -> window.navigator.asDynamic().vibrate(30)
-                    GameEvent.HIT, GameEvent.WIN, GameEvent.BOSS_DOWN -> window.navigator.asDynamic().vibrate(55)
+                    GameEvent.BOSS_PULSE -> window.navigator.asDynamic().vibrate(8)
+                    GameEvent.BOSS_FIRE -> window.navigator.asDynamic().vibrate(20)
+                    GameEvent.HIT, GameEvent.WIN, GameEvent.BOSS_DOWN, GameEvent.BOSS_ENRAGE ->
+                        window.navigator.asDynamic().vibrate(55)
                     else -> Unit
                 }
             }
@@ -474,6 +508,7 @@ private class BrowserGame(
         panel.hidden = phase == GamePhase.PLAYING
         pause.hidden = phase != GamePhase.PLAYING
         levelsButton.hidden = phase != GamePhase.READY
+        rushButton.hidden = phase != GamePhase.READY || !rushUnlocked
         mainMenu.hidden = phase == GamePhase.READY || phase == GamePhase.PLAYING
         tutorialButton.hidden = phase != GamePhase.READY && phase != GamePhase.OVER
         if (phase == GamePhase.PLAYING) return
@@ -496,44 +531,61 @@ private class BrowserGame(
                 action.textContent = "Resume"
                 details.textContent = "Press Esc to resume."
             }
-            GamePhase.OVER, GamePhase.WON -> {
-                val won = phase == GamePhase.WON
-                val level = game.level
-                val campaignDone = won && level?.next == null
-                eyebrow.textContent = if (won) "Flight complete" else "Run ended"
-                heading.textContent =
-                    when {
-                        campaignDone -> "Campaign clear"
-                        won && level?.boss != null -> "Boss defeated"
-                        won -> "Level clear"
-                        else -> "Sky closed"
-                    }
-                score.textContent = core.score.toString()
-                scoreCaption.textContent =
-                    if (level != null) {
-                        "of ${level.wallCount} walls cleared"
-                    } else if (core.score == 1) {
-                        "Wall cleared"
-                    } else {
-                        "Walls cleared"
-                    }
-                action.textContent = if (won && level?.next != null) "Next level" else "Fly again"
-                val bosses =
-                    when (core.bossesDefeated) {
-                        0 -> ""
-                        1 -> " · 1 boss"
-                        else -> " · ${core.bossesDefeated} bosses"
-                    }
-                details.textContent =
-                    if (level != null) {
-                        "${level.code} ${level.title}"
-                    } else {
-                        "Sunrise ${(core.dawnProgress() * 100).toInt()}% · Best $savedBest$bosses"
-                    }
-            }
+            GamePhase.OVER, GamePhase.WON -> if (game.bossRush) showRushResults(phase == GamePhase.WON) else showFlightResults(phase)
             GamePhase.PLAYING -> Unit
         }
         if (previous != null) heading.focus()
+    }
+
+    private fun showRushResults(won: Boolean) {
+        val total = BossKind.entries.size
+        eyebrow.textContent = if (won) "Boss rush complete" else "Run ended"
+        heading.textContent = if (won) "Rush clear" else "Sky closed"
+        if (won) {
+            score.textContent = formatTime(game.elapsed)
+            scoreCaption.textContent = "Rush time"
+        } else {
+            score.textContent = "${game.bossesDefeated}"
+            scoreCaption.textContent = "of $total bosses defeated"
+        }
+        action.textContent = "Fly again"
+        details.textContent = rushBest?.let { "Best ${formatTime(it)}" } ?: "Defeat all $total birds to set a time."
+    }
+
+    private fun showFlightResults(phase: GamePhase) {
+        val won = phase == GamePhase.WON
+        val level = game.level
+        val campaignDone = won && level?.next == null
+        eyebrow.textContent = if (won) "Flight complete" else "Run ended"
+        heading.textContent =
+            when {
+                campaignDone -> "Campaign clear"
+                won && level?.boss != null -> "Boss defeated"
+                won -> "Level clear"
+                else -> "Sky closed"
+            }
+        score.textContent = core.score.toString()
+        scoreCaption.textContent =
+            if (level != null) {
+                "of ${level.wallCount} walls cleared"
+            } else if (core.score == 1) {
+                "Wall cleared"
+            } else {
+                "Walls cleared"
+            }
+        action.textContent = if (won && level?.next != null) "Next level" else "Fly again"
+        val bosses =
+            when (core.bossesDefeated) {
+                0 -> ""
+                1 -> " · 1 boss"
+                else -> " · ${core.bossesDefeated} bosses"
+            }
+        details.textContent =
+            when {
+                campaignDone -> "Boss rush unlocked on the main menu."
+                level != null -> "${level.code} ${level.title}"
+                else -> "Sunrise ${(core.dawnProgress() * 100).toInt()}% · Best $savedBest$bosses"
+            }
     }
 
     private fun updateSettingButton(
@@ -543,6 +595,13 @@ private class BrowserGame(
         button.setAttribute("aria-pressed", enabled.toString())
         button.querySelector("span")?.textContent = if (enabled) "on" else "off"
     }
+}
+
+/** Formats seconds as m:ss.t, such as 1:07.4. */
+private fun formatTime(seconds: Float): String {
+    val tenths = (seconds * 10).toInt()
+    val wholeSeconds = tenths / 10
+    return "${wholeSeconds / 60}:${(wholeSeconds % 60).toString().padStart(2, '0')}.${tenths % 10}"
 }
 
 private inline fun <reified T : HTMLElement> element(id: String): T = document.getElementById(id) as T

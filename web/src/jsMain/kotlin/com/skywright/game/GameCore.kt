@@ -8,7 +8,22 @@ import kotlin.random.Random
 
 enum class GamePhase { READY, PLAYING, PAUSED, OVER, WON }
 
-enum class GameEvent { FLAP, FIRE, OPEN, MISS, SCORE, HIT, WIN, BOSS_CRY, BOSS_HIT, BOSS_DOWN }
+enum class GameEvent {
+    FLAP,
+    FIRE,
+    OPEN,
+    MISS,
+    SCORE,
+    HIT,
+    WIN,
+    BOSS_CRY,
+    BOSS_HIT,
+    BOSS_DOWN,
+    BOSS_CHARGE,
+    BOSS_FIRE,
+    BOSS_ENRAGE,
+    BOSS_PULSE,
+}
 
 data class Wall(
     val id: Int,
@@ -55,6 +70,9 @@ data class WindGust(
     val width: Float,
     val direction: Int,
     val nextWallId: Int,
+    /** Falls from 1 to 0 as an enraged boss's roar blows the draft away. */
+    var strength: Float = 1f,
+    var dispersing: Boolean = false,
 ) {
     init {
         require(width > 0f && direction in -1..1 && direction != 0)
@@ -66,6 +84,8 @@ class GameCore(
     private val random: Random = Random(19),
     private val dawnSeconds: Float = 300f,
     val level: FlightLevel? = null,
+    /** Boss rush: every bird in order on one life, with no walls. */
+    val bossRush: Boolean = false,
 ) {
     companion object {
         const val WIDTH = 360f
@@ -93,11 +113,16 @@ class GameCore(
         const val BOSS_TARGET = -1
         const val BOSS_MIN_INTERVAL = 120f
         const val BOSS_MAX_INTERVAL = 180f
+        const val RUSH_OPENING = 1f
+        const val ENRAGED_SCROLL = 0.6f
+        const val GUST_DISPERSE_SECONDS = 0.5f
+        const val RUSH_BREATHER = 2.5f
         private const val GUST_LEAD = 82f
     }
 
     init {
         require(dawnSeconds > 0f)
+        require(!bossRush || level == null)
     }
 
     var phase = GamePhase.READY
@@ -130,10 +155,14 @@ class GameCore(
     var bossesDefeated = 0
         private set
 
+    /** Play-testing aid: collisions are ignored so every attack can be watched. */
+    var invincible = false
+
     /** Endless only: active flight time at which the next boss is due. */
     var nextBossAt = 0f
         private set
     private var bossPending = false
+    private var rushBreather = 0f
     private var pressed = false
     private var pressTime = 0f
 
@@ -150,6 +179,10 @@ class GameCore(
     }
 
     fun dawnProgress(): Float {
+        if (bossRush) {
+            val partial = boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
+            return (bossesDefeated + partial) / BossKind.entries.size
+        }
         val level = level ?: return (elapsed / dawnSeconds).coerceIn(0f, 1f)
         val bossHealth = level.boss?.health ?: 0
         val bossDamage = if (bossesDefeated > 0) bossHealth else boss?.damage ?: 0
@@ -160,7 +193,8 @@ class GameCore(
 
     fun driftChance(): Float = if (elapsed < 60f) 0f else 0.12f + 0.23f * dawnProgress()
 
-    fun baseWallSpeed(): Float = level?.speed ?: (110f + 100f * dawnProgress())
+    /** An enraged boss whips the sky past faster, carrying its drafts with it. */
+    fun baseWallSpeed(): Float = (level?.speed ?: (110f + 100f * dawnProgress())) * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
 
     fun wallSpeed(): Float = baseWallSpeed() + glideBoost
 
@@ -189,7 +223,9 @@ class GameCore(
         boss = null
         bossesDefeated = 0
         bossPending = false
-        if (level == null) {
+        if (bossRush) {
+            rushBreather = RUSH_OPENING
+        } else if (level == null) {
             nextBossAt = bossInterval()
             val introCenters = floatArrayOf(350f, 392f, 328f)
             repeat(3) { index ->
@@ -218,7 +254,7 @@ class GameCore(
 
     /** Endless only: clears the sky and brings a boss in right away. */
     fun summonBoss(kind: BossKind = nextBossKind()) {
-        if (level != null || boss != null) return
+        if (level != null || bossRush || boss != null) return
         walls.clear()
         gusts.clear()
         pulses.clear()
@@ -303,7 +339,7 @@ class GameCore(
             (targetWall()?.let { !it.pulsePending } ?: (bossTarget() != null))
 
     /** Where the aim line ends, or null when nothing can be targeted. */
-    fun aimX(): Float? = targetWall()?.x ?: bossTarget()?.let { it.x - BossFight.RADIUS }
+    fun aimX(): Float? = targetWall()?.x ?: bossTarget()?.let { it.x - it.radius }
 
     fun aimAligned(): Boolean =
         targetWall()?.let { abs(birdY - it.weakCenter) <= it.weakHalfHeight }
@@ -330,7 +366,8 @@ class GameCore(
     fun update(dt: Float) {
         if (phase != GamePhase.PLAYING || dt <= 0f) return
         // The dawn clock and the next boss timer wait while a boss is in the sky.
-        if (boss == null) elapsedSeconds += dt
+        // Boss rush is timed, so its clock never stops.
+        if (boss == null || bossRush) elapsedSeconds += dt
         guideLife = max(0f, guideLife - dt)
         shotCooldown = max(0f, shotCooldown - dt)
         if (pressed && !gliding) {
@@ -351,7 +388,7 @@ class GameCore(
                 if (gliding) GLIDE_FALL_LIMIT else 430f,
                 birdVy + (if (gliding) GLIDE_GRAVITY else GRAVITY) * dt,
             )
-        birdY += (birdVy + (activeGust()?.direction ?: 0) * GUST_DRIFT) * dt
+        birdY += (birdVy + (activeGust()?.let { it.direction * it.strength } ?: 0f) * GUST_DRIFT) * dt
 
         val speed = wallSpeed()
         distanceTravelled += speed * dt
@@ -360,10 +397,15 @@ class GameCore(
             if (wall.gapCenter != null) wall.openAge += dt else wall.driftPhase += DRIFT_RATE * dt
             wall.missAge = max(0f, wall.missAge - dt)
         }
-        gusts.forEach { it.x -= speed * dt }
+        gusts.forEach {
+            it.x -= speed * dt
+            if (it.dispersing) it.strength = max(0f, it.strength - dt / GUST_DISPERSE_SECONDS)
+        }
 
         boss?.let { foe ->
-            foe.update(dt, birdY, events)
+            if (foe.enraged) gusts.forEach { it.dispersing = true }
+            val draft = activeGust()?.takeIf { !it.dispersing }?.direction ?: 0
+            foe.update(dt, birdY, events, draft)
             if (foe.windRequested) {
                 foe.windRequested = false
                 gusts += WindGust(WIDTH + 20f, GUST_WIDTH, if (random.nextBoolean()) -1 else 1, nextWallId)
@@ -376,7 +418,7 @@ class GameCore(
             pulse.x += PULSE_SPEED * dt
             if (pulse.targetId == BOSS_TARGET) {
                 val foe = boss
-                if (foe != null && pulse.x < foe.x - BossFight.RADIUS) continue
+                if (foe != null && pulse.x < foe.x - foe.radius) continue
                 if (foe?.strike(pulse.y, events) == true) {
                     burst(foe.x, pulse.y)
                 } else {
@@ -416,8 +458,10 @@ class GameCore(
         }
         sparks.removeAll { it.life <= 0f }
 
-        if (birdY - BIRD_RADIUS < TOP || birdY + BIRD_RADIUS > BOTTOM || walls.any(::hitsWall) ||
-            boss?.touches(BIRD_X, birdY, BIRD_RADIUS) == true
+        if (invincible) {
+            birdY = birdY.coerceIn(TOP + BIRD_RADIUS, BOTTOM - BIRD_RADIUS)
+        } else if (birdY - BIRD_RADIUS < TOP || birdY + BIRD_RADIUS > BOTTOM || walls.any(::hitsWall) ||
+            boss?.let { it.touches(BIRD_X, birdY, BIRD_RADIUS) || it.shotHits(BIRD_X, birdY, BIRD_RADIUS) } == true
         ) {
             cancelPress()
             phase = GamePhase.OVER
@@ -434,18 +478,34 @@ class GameCore(
             }
         }
         walls.removeAll { it.x + WALL_WIDTH < -40f }
-        gusts.removeAll { it.x + it.width < -40f }
+        gusts.removeAll { it.x + it.width < -40f || it.strength <= 0f }
 
         if (boss?.gone == true) {
             boss = null
             bossesDefeated++
-            if (level == null) {
+            if (bossRush) {
+                score = bossesDefeated
+                rushBreather = RUSH_BREATHER
+            } else if (level == null) {
                 score += BOSS_BONUS
                 best = max(best, score)
                 nextBossAt = elapsed + bossInterval()
             }
         }
 
+        if (bossRush) {
+            if (boss == null) {
+                if (bossesDefeated == BossKind.entries.size) {
+                    cancelPress()
+                    phase = GamePhase.WON
+                    events += GameEvent.WIN
+                } else {
+                    rushBreather -= dt
+                    if (rushBreather <= 0f) spawnBoss(BossKind.entries[bossesDefeated])
+                }
+            }
+            return
+        }
         if (level != null) {
             if (score == level.wallCount && boss == null) {
                 val kind = level.boss
