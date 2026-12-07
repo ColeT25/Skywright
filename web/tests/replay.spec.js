@@ -180,7 +180,8 @@ test("missing and malformed sessions show a recoverable error", async ({
 test("a session cannot fetch from another origin", async ({ page }) => {
   let requests = 0;
   await page.route(
-    (url) => url.hostname === "localhost" && url.pathname === "/other-origin.json",
+    (url) =>
+      url.hostname === "localhost" && url.pathname === "/other-origin.json",
     (route) => {
       requests++;
       return route.abort();
