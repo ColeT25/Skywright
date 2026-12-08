@@ -7,6 +7,7 @@ Agents play through a command-line version of the game (`web/agent`) that runs t
 - **One command per move.** `flap`, `glide <time>`, `wait <time>`, `press` and `release` each play one move and print what is on screen as JSON. Only what the renderer shows is reported; nothing is worked out for the agent, such as time until a wall arrives.
 - **Timed by default.** Every command lets 150 ms of game time pass before its input lands, so the world keeps moving while the agent decides. `--turn-ms` changes the cost and `--free` stops time between commands.
 - **Reproducible.** A session file stores the setup and the presses and releases with their simulation ticks. Every command replays them, so any run can be rebuilt exactly.
+- **Watchable locally.** Serve a session alongside the game and open `?replay=<session-path>` on `localhost` or `127.0.0.1` to watch it through the normal renderer. The [README](../README.md#watch-an-agent-run) walks through recording and viewing a run.
 
 ## What the first test rounds showed
 
@@ -28,15 +29,11 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 
 Roughly in priority order.
 
-### 1. Watch runs in the browser
-
-A localhost-only `?replay=` shortcut, alongside `?boss` and `?god`, that plays a session file's inputs through the real renderer. Sessions already store tick-stamped inputs, which is the replay format, so this is mostly input playback in `BrowserGame`. It makes reviewing an agent's run far easier than reading its JSON.
-
-### 2. A blind agent test
+### 1. A blind agent test
 
 Give a fresh agent only the CLI path and "play 1-1", with nothing from the codebase, and record how many attempts each level takes. This is the real measure of difficulty and of whether `help` is enough on its own. Repeating it after changes would show whether they help.
 
-### 3. Harder starts
+### 2. Harder starts
 
 To make play less routine and more interesting, let an agent start where the game is already hard instead of grinding through the easy opening:
 
@@ -45,11 +42,11 @@ To make play less routine and more interesting, let an agent start where the gam
 
 These make each command matter more without making the game easier. The alternative, a "hold altitude" helper command, would cut the routine moves but take over the hardest skill in the game, so it is not planned.
 
-### 4. Results that can be compared
+### 3. Results that can be compared
 
 A `summary` command, or fields in the state when a flight ends: the result, game time, number of commands, and the turn cost and seed used. That makes runs comparable across agents, settings and changes to the game, and it could feed a results table for the blind test.
 
-### 5. Smaller conveniences
+### 4. Smaller conveniences
 
 - **Keep the last command's events in the session**, so `state` can show them again. Today a missed `win` or `hit` survives only as the phase.
 - **A shorter output mode**, such as leaving out unchanged or empty fields, to cut tokens on long flights.

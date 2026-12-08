@@ -1,0 +1,215 @@
+import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const cli = fileURLToPath(
+  new URL("../build/agent/skywright.js", import.meta.url),
+);
+
+function withSession(makeSession) {
+  const scratch = mkdtempSync(join(tmpdir(), "skywright-replay-"));
+  const path = join(scratch, "session.json");
+  const run = (...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, [cli, ...args, "--session", path], {
+        encoding: "utf8",
+      }),
+    );
+  try {
+    makeSession(run, path);
+    return { body: readFileSync(path, "utf8"), state: run("state") };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function play(page, body, query = "") {
+  await page.route("**/session.json", (route) =>
+    route.fulfill({ body, contentType: "application/json" }),
+  );
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await page.goto(`/?replay=session.json${query}`);
+  await expect(page.locator("#game")).toHaveAttribute("data-replay", "playing");
+}
+
+test("the renderer stops at the CLI state of a seeded, unfinished replay", async ({
+  page,
+}) => {
+  const { body, state } = withSession((run) => {
+    run("new", "endless", "--seed", "-42");
+    run("flap");
+    run("glide", "250ms");
+    run("press");
+    run("wait", "350ms");
+  });
+  expect(state.phase).toBe("playing");
+  expect(state.moth.held).toBe(true);
+
+  await page.addInitScript((mothX) => {
+    const translate = CanvasRenderingContext2D.prototype.translate;
+    CanvasRenderingContext2D.prototype.translate = function (x, y) {
+      if (x === mothX) window.renderedMothY = y;
+      return translate.call(this, x, y);
+    };
+  }, state.moth.x);
+  await play(page, body, "&boss=raven&god&unlock");
+  await page.clock.runFor(250);
+  await page.keyboard.press("Space");
+  await page.mouse.click(330, 300);
+  await page.clock.runFor(1800);
+  await expect(page.locator("#replay-message")).toHaveText(
+    `Flight in progress · ${state.score} walls · 0:01.2`,
+  );
+  expect(await page.evaluate(() => window.renderedMothY)).toBeCloseTo(
+    state.moth.y,
+    1,
+  );
+  await page.clock.runFor(2000);
+  expect(await page.evaluate(() => window.renderedMothY)).toBeCloseTo(
+    state.moth.y,
+    1,
+  );
+});
+
+test("a winning replay matches the CLI without writing progress or settings", async ({
+  page,
+}) => {
+  test.slow();
+  const { body, state } = withSession((run, path) => {
+    // The First Flight inputs from the level-unlock test, in simulation ticks.
+    const walls = [
+      [43, 77, 115, 154, 192],
+      [236, 270, 308, 347, 385, 420],
+      [460, 494, 533, 571, 610, 649],
+      [691, 725, 764, 802, 841, 878],
+      [917, 951, 989, 1028, 1066, 1107],
+      [1148, 1182, 1220, 1259, 1297],
+    ];
+    const inputs = walls.flatMap(([hold, ...flaps]) => [
+      [hold, 1],
+      [hold + 12, 0],
+      ...flaps.flatMap((tick) => [
+        [tick, 1],
+        [tick, 0],
+      ]),
+    ]);
+    writeFileSync(
+      path,
+      JSON.stringify({
+        skywright: 1,
+        flight: "1-1",
+        seed: 19,
+        turnTicks: 0,
+        tick: inputs.at(-1)[0],
+        inputs,
+      }),
+    );
+    run("wait", "700ms");
+  });
+  expect(state.phase).toBe("won");
+  expect(state.score).toBe("6/6 walls");
+
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    if (localStorage.length === 0) {
+      setItem.call(localStorage, "skywright.best", "17");
+      setItem.call(localStorage, "skywright.levels-unlocked", "1");
+    }
+    window.storageWrites = [];
+    Storage.prototype.setItem = function (...args) {
+      window.storageWrites.push(args);
+      return setItem.apply(this, args);
+    };
+  });
+  await play(page, body);
+  await page.clock.runFor(23_000);
+  await expect(page.locator("#replay-message")).toContainText(
+    `Won · ${state.score}`,
+  );
+  expect(await page.evaluate(() => window.storageWrites)).toEqual([]);
+  await page.getByRole("button", { name: "Main menu" }).press("Enter");
+  const levels = page.getByRole("button", { name: "Levels", exact: true });
+  await expect(levels).toBeEnabled();
+  await expect(page.locator("#details")).toHaveText("Endless best 17");
+  await levels.press("Enter");
+  await expect(page.getByRole("button", { name: /Paper Maze/ })).toBeDisabled();
+});
+
+test("missing and malformed sessions show a recoverable error", async ({
+  page,
+}) => {
+  await page.goto("/?replay=missing-session.json&boss");
+  await expect(page.locator("#replay-message")).toContainText("HTTP 404");
+  await page.route("**/bad-session.json", (route) =>
+    route.fulfill({ body: "{", contentType: "application/json" }),
+  );
+  await page.goto("/?replay=bad-session.json");
+  await expect(page.locator("#replay-message")).toContainText(
+    "isn't valid JSON",
+  );
+  await page.route("**/bad-input.json", (route) =>
+    route.fulfill({
+      json: {
+        skywright: 1,
+        flight: "1-1",
+        seed: 19,
+        turnTicks: 0,
+        tick: 10,
+        inputs: [
+          [0, 1],
+          [4, 1],
+        ],
+      },
+    }),
+  );
+  await page.goto("/?replay=bad-input.json");
+  await expect(page.locator("#replay-message")).toContainText(
+    "input log is corrupt",
+  );
+  await page.goto("/?replay=");
+  await expect(page.locator("#replay-message")).toContainText(
+    "Add a session file path",
+  );
+  await expect(page.getByRole("button", { name: "Main menu" })).toBeVisible();
+});
+
+test("a session cannot fetch from another origin", async ({ page }) => {
+  let requests = 0;
+  await page.route(
+    (url) =>
+      url.hostname === "localhost" && url.pathname === "/other-origin.json",
+    (route) => {
+      requests++;
+      return route.abort();
+    },
+  );
+  await page.goto("/?replay=http://localhost:4173/other-origin.json");
+  await expect(page.locator("#replay-message")).toContainText(
+    "must be on this local server",
+  );
+  expect(requests).toBe(0);
+});
+
+test("the production entry ignores the shortcuts on a non-local hostname", async ({
+  page,
+  request,
+}) => {
+  let requestedSession = false;
+  await page.route("http://skywright.test/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/session.json") requestedSession = true;
+    await route.fulfill({ response: await request.get(pathname) });
+  });
+  await page.goto(
+    "http://skywright.test/?replay=session.json&boss=raven&unlock&god",
+  );
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "ready");
+  await expect(page.locator("#replay-panel")).toBeHidden();
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Paper Maze/ })).toBeDisabled();
+  expect(requestedSession).toBe(false);
+});
