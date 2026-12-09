@@ -11,7 +11,7 @@
     "test:coverage": "c8 bash ../gradlew -p . --no-daemon --warning-mode fail -Pkotlin.incremental.js.ir=false jsNodeTest --rerun && node tests/verify-coverage.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "c8": "12.0.0",
     "prettier": "3.10.1"
   }
