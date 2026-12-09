@@ -29,7 +29,7 @@ kotlin {
         jsMain {
             dependencies {
                 implementation(project(":core"))
-                implementation("org.jetbrains.kotlin:kotlin-dom-api-compat:2.0.21")
+                implementation("org.jetbrains.kotlin:kotlin-dom-api-compat:2.5.0")
             }
         }
         jsTest {
