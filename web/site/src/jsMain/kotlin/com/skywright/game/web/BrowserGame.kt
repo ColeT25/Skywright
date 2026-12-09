@@ -18,7 +18,7 @@ import org.w3c.dom.pointerevents.PointerEvent
 import org.w3c.dom.url.URLSearchParams
 import kotlin.math.roundToInt
 
-private const val TIME_STEP = 1.0 / 60
+internal const val TIME_STEP = 1.0 / 60
 private const val MAX_FRAME_STEPS = 6
 private val pageIsHidden: Boolean get() = document.asDynamic().hidden == true
 
@@ -29,8 +29,15 @@ fun main() {
         element<HTMLElement>("flight-help").textContent = "Skywright needs a browser with Canvas 2D support."
         return
     }
-    BrowserGame(canvas, BrowserRenderer(context))
+    val devParams =
+        if (window.location.hostname == "localhost" || window.location.hostname == "127.0.0.1") {
+            URLSearchParams(window.location.search)
+        } else {
+            null
+        }
+    BrowserGame(canvas, BrowserRenderer(context), devParams)
 
+    if (devParams?.has("replay") == true) return
     val workers = window.navigator.asDynamic().serviceWorker
     if (workers != null) workers.register("./service-worker.js").catch { _: dynamic -> Unit }
 }
@@ -38,6 +45,7 @@ fun main() {
 private class BrowserGame(
     private val canvas: HTMLCanvasElement,
     private val renderer: BrowserRenderer,
+    private val devParams: URLSearchParams?,
 ) {
     private val root = element<HTMLElement>("game")
     private val topInset = element<HTMLElement>("safe-inset")
@@ -80,7 +88,7 @@ private class BrowserGame(
     private val chapterPrev = element<HTMLButtonElement>("chapter-prev")
     private val chapterNext = element<HTMLButtonElement>("chapter-next")
     private var shownChapter = 0
-    private val levelButtons =
+    private val levelButtons by lazy {
         List(Campaign.chapters.maxOf { it.levels.size }) { slot ->
             (document.createElement("button") as HTMLButtonElement).apply {
                 type = "button"
@@ -93,16 +101,11 @@ private class BrowserGame(
                 levelOptions.appendChild(this)
             }
         }
+    }
 
-    /** Testing shortcuts, honored only on a local development server. */
-    private val devParams =
-        if (window.location.hostname == "localhost" || window.location.hostname == "127.0.0.1") {
-            URLSearchParams(window.location.search)
-        } else {
-            null
-        }
+    private val replay = devParams?.get("replay")?.let(::BrowserReplay)
     private var tutorial: FlightTutorial? = null
-    private val core: GameCore get() = tutorial?.core ?: game
+    private val core: GameCore get() = replay?.core ?: tutorial?.core ?: game
     private val audio = BrowserAudio()
     private var soundOn = readSetting("sound") != "false"
     private var vibrationOn = readSetting("vibration") != "false"
@@ -119,6 +122,17 @@ private class BrowserGame(
     private var layout = ScreenLayout.forSize(width, height)
 
     init {
+        if (replay == null) installGameControls()
+        window.addEventListener("resize", { resize() })
+        resize()
+        if (replay == null) {
+            syncInterface()
+            applyDevShortcuts()
+        }
+        scheduleFrame()
+    }
+
+    private fun installGameControls() {
         action.disabled = false
         levelsButton.disabled = false
         tutorialButton.disabled = false
@@ -159,17 +173,11 @@ private class BrowserGame(
         canvas.addEventListener("contextmenu", { it.preventDefault() })
         window.addEventListener("keydown", { onKeyDown(it as KeyboardEvent) })
         window.addEventListener("keyup", { onKeyUp(it as KeyboardEvent) })
-        window.addEventListener("resize", { resize() })
         window.addEventListener("blur", { pauseRun() })
         window.addEventListener("pagehide", { pauseRun() })
         document.addEventListener("visibilitychange", {
             if (pageIsHidden) pauseRun()
         })
-
-        resize()
-        syncInterface()
-        applyDevShortcuts()
-        scheduleFrame()
     }
 
     /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
@@ -224,22 +232,24 @@ private class BrowserGame(
             lastFrame = now
             if (!pageIsHidden) {
                 ambient += elapsed.toFloat()
-                if (core.phase == GamePhase.PLAYING) {
+                if (replay?.playing ?: (core.phase == GamePhase.PLAYING)) {
                     accumulator += elapsed
                     var steps = 0
-                    while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS) {
-                        core.update(TIME_STEP.toFloat())
+                    while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS && replay?.playing != false) {
+                        if (replay == null) core.update(TIME_STEP.toFloat()) else replay.step()
                         accumulator -= TIME_STEP
                         steps++
                     }
                     if (steps == MAX_FRAME_STEPS) accumulator = 0.0
                 }
-                drainEvents()
-                if (tutorial?.advance() == true) {
-                    cancelInput()
-                    resetClock()
+                if (replay == null) {
+                    drainEvents()
+                    if (tutorial?.advance() == true) {
+                        cancelInput()
+                        resetClock()
+                    }
+                    syncInterface()
                 }
-                syncInterface()
                 renderer.draw(core, ambient, layout, width, height, showHud = tutorial == null)
             }
             scheduleFrame()
@@ -598,13 +608,13 @@ private class BrowserGame(
 }
 
 /** Formats seconds as m:ss.t, such as 1:07.4. */
-private fun formatTime(seconds: Float): String {
+internal fun formatTime(seconds: Float): String {
     val tenths = (seconds * 10).toInt()
     val wholeSeconds = tenths / 10
     return "${wholeSeconds / 60}:${(wholeSeconds % 60).toString().padStart(2, '0')}.${tenths % 10}"
 }
 
-private inline fun <reified T : HTMLElement> element(id: String): T = document.getElementById(id) as T
+internal inline fun <reified T : HTMLElement> element(id: String): T = document.getElementById(id) as T
 
 private fun readSetting(key: String): String? =
     try {

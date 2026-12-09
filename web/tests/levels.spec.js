@@ -1,4 +1,30 @@
 import { expect, test } from "@playwright/test";
+import { sunY, trackSun } from "./sun.js";
+
+test("the campaign sun freezes on pause and resets on retry", async ({
+  page,
+}) => {
+  await trackSun(page);
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  await page.goto("/?level=1-1");
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
+  await page.clock.runFor(400);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "paused");
+  const paused = await sunY(page);
+  expect(paused).toBeLessThan(680);
+  await page.clock.runFor(1200);
+  expect(await sunY(page)).toBe(paused);
+
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1600);
+  await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
+  expect(await sunY(page)).toBeLessThan(paused);
+  await page.getByRole("button", { name: "Fly again" }).press("Enter");
+  await page.clock.runFor(32);
+  expect(await sunY(page)).toBeGreaterThan(688);
+});
 
 test("clearing First Flight unlocks Paper Maze across reloads", async ({
   page,

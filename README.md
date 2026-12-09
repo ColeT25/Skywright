@@ -54,7 +54,19 @@ node web/build/agent/skywright.js wait 0.2s
 
 By default every command first lets 150 ms of game time pass before its input lands, so the world keeps moving while the agent decides, much like a player's reaction time. `new 1-1 --turn-ms 250` changes that cost, and `new 1-1 --free` stops time between commands. Flights can be a level code, `endless` (with `--seed N`), or `rush`. `help` explains the rules, the commands, and every field of the state.
 
-The session file records only the setup and the presses and releases with their simulation ticks, and each command replays them, so a run is fully reproducible.
+The session file records the flight, seed, final tick, and the presses and releases with their simulation ticks. Pass `--session <file>` to every command in a run to record it under a different name.
+
+### Watch an agent run
+
+After recording a run with the commands above, build the site and copy the session into the local build directory. Copy it after building because rebuilding can replace that directory.
+
+```sh
+bash ./gradlew -p web jsBrowserDistribution
+cp skywright-session.json web/build/site/skywright-session.json
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web/build/site
+```
+
+Open `http://127.0.0.1:8000/?replay=skywright-session.json`. The viewer accepts a session path served from the same origin on `localhost` or `127.0.0.1`. It plays the inputs at their recorded times and stops at the final recorded tick, even for an unfinished flight. Choose **Watch again** to replay the session or **Main menu** to return to the game. Watching a replay leaves saves, unlocks, and best scores untouched.
 
 ## How to play
 
