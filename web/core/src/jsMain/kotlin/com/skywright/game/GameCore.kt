@@ -189,6 +189,16 @@ class GameCore(
         return (score + bossDamage).toFloat() / (level.wallCount + bossHealth)
     }
 
+    /** Walls cleared plus the fraction of the flight to the next campaign wall. */
+    fun campaignWallProgress(): Float {
+        val plannedWalls = level?.walls ?: return score.toFloat()
+        val nextWall = plannedWalls.getOrNull(score) ?: return score.toFloat()
+        val clearOffset = WALL_WIDTH + BIRD_RADIUS - BIRD_X
+        val start = plannedWalls.getOrNull(score - 1)?.let { it.x + clearOffset } ?: 0f
+        val end = nextWall.x + clearOffset
+        return score + ((distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
+    }
+
     fun gustChance(): Float = if (elapsed < 25f) 0f else 0.06f + 0.10f * dawnProgress()
 
     fun driftChance(): Float = if (elapsed < 60f) 0f else 0.12f + 0.23f * dawnProgress()

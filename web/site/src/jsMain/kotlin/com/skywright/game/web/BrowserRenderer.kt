@@ -67,7 +67,7 @@ internal class BrowserRenderer(
             ctx.translate(sin(ambient * 70f) * 3.0, cos(ambient * 61f) * 2.0)
         }
 
-        drawSky(ambient, core.dawnProgress(), layout, fury)
+        drawSky(ambient, skyProgress(core), layout, fury)
         drawHorizon(ambient, core.distanceTravelled, layout)
 
         // Wide screens show more scenery while preserving the original wall lookahead.
@@ -91,6 +91,19 @@ internal class BrowserRenderer(
             ctx.translate(0.0, layout.hudShift.toDouble())
             drawHud(core, ambient)
         }
+    }
+
+    private fun skyProgress(core: GameCore): Float {
+        val level = core.level ?: return core.dawnProgress()
+        val milestones = level.wallCount + (level.boss?.health ?: 0)
+        if (core.score < level.wallCount) return core.campaignWallProgress() / milestones
+
+        val boss = core.boss ?: return core.dawnProgress()
+        if (boss.damage == 0) return core.dawnProgress()
+        // The hit flash ticks with the fight, including during the defeated bird's fall.
+        val t = 1f - boss.hitFlash / BossFight.HIT_FLASH
+        val easedHit = t * t * (3f - 2f * t)
+        return (core.score + boss.damage - 1 + easedHit) / milestones
     }
 
     private fun drawSky(

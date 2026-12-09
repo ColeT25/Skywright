@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sunY, trackSun } from "./sun.js";
 
 const cli = fileURLToPath(
   new URL("../build/agent/skywright.js", import.meta.url),
@@ -125,11 +126,21 @@ test("a winning replay matches the CLI without writing progress or settings", as
       return setItem.apply(this, args);
     };
   });
+  await trackSun(page);
   await play(page, body);
   await page.clock.runFor(23_000);
   await expect(page.locator("#replay-message")).toContainText(
     `Won · ${state.score}`,
   );
+  const sunFrames = await page.evaluate(() => window.sunYs);
+  expect(sunFrames[0]).toBe(690);
+  expect(sunFrames.at(-1)).toBe(180);
+  expect(
+    sunFrames.filter((y, i) => y < sunFrames[i - 1]).length,
+  ).toBeGreaterThan(100);
+  expect(
+    Math.max(...sunFrames.slice(1).map((y, i) => sunFrames[i] - y)),
+  ).toBeLessThan(3);
   expect(await page.evaluate(() => window.storageWrites)).toEqual([]);
   await page.getByRole("button", { name: "Main menu" }).press("Enter");
   const levels = page.getByRole("button", { name: "Levels", exact: true });
@@ -137,6 +148,65 @@ test("a winning replay matches the CLI without writing progress or settings", as
   await expect(page.locator("#details")).toHaveText("Endless best 17");
   await levels.press("Enter");
   await expect(page.getByRole("button", { name: /Paper Maze/ })).toBeDisabled();
+});
+
+// Alternating presses and releases from a Grey Owl win, in simulation ticks.
+const owlInputTicks = [
+  9, 81, 90, 135, 144, 173, 182, 236, 245, 274, 283, 333, 342, 354, 363, 438,
+  447, 492, 501, 528, 537, 564, 573, 644, 653, 680, 689, 734, 743, 770, 779,
+  833, 842, 917, 926, 953, 971, 998, 1007, 1034, 1043, 1091,
+];
+
+function owlReplay(tick) {
+  return JSON.stringify({
+    skywright: 1,
+    flight: "1-5",
+    seed: 19,
+    turnTicks: 9,
+    tick,
+    inputs: owlInputTicks
+      .filter((input) => input <= tick)
+      .map((input, i) => [input, i % 2 === 0 ? 1 : 0]),
+  });
+}
+
+test("Grey Owl's first hit eases and freezes when its replay ends mid-hit", async ({
+  page,
+}) => {
+  await trackSun(page);
+  await play(page, owlReplay(465));
+  await page.clock.runFor(8_000);
+
+  await expect(page.locator("#replay-message")).toContainText(
+    "Flight in progress · 2/2 walls",
+  );
+  const stopped = await sunY(page);
+  expect(stopped).toBeLessThan(480);
+  expect(stopped).toBeGreaterThan(390);
+  await page.clock.runFor(2_000);
+  expect(await sunY(page)).toBe(stopped);
+});
+
+test("Grey Owl's sunrise stays continuous through the boss's defeat", async ({
+  page,
+}) => {
+  await trackSun(page);
+  await play(page, owlReplay(1098));
+  await page.clock.runFor(19_000);
+  await expect(page.locator("#replay-message")).toHaveText(
+    "Won · 2/2 walls · 0:18.3",
+  );
+
+  const sunFrames = await page.evaluate(() => window.sunYs);
+  expect(sunFrames[0]).toBe(690);
+  expect(sunFrames.at(-1)).toBe(180);
+  // The first wall, boss entrance, and each hit share the same continuous arc.
+  expect(
+    Math.max(...sunFrames.slice(1).map((y, i) => sunFrames[i] - y)),
+  ).toBeLessThan(12);
+  expect(sunFrames.every((y, i) => i === 0 || y <= sunFrames[i - 1])).toBe(
+    true,
+  );
 });
 
 test("missing and malformed sessions show a recoverable error", async ({
