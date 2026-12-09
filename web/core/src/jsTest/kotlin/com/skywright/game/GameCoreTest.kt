@@ -1,5 +1,6 @@
 package com.skywright.game
 
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -117,6 +118,33 @@ class GameCoreTest {
         assertEquals(calm + GameCore.GUST_DRIFT / 6f, flight(1), 0.01f)
     }
 
+    @Test fun campaignDraftsRampInAndOutDeterministicallyInBothDirections() {
+        fun pass(direction: Int): List<Float> {
+            val game = GameCore(level = checkNotNull(Campaign.level("1-3")))
+            game.start()
+            val draft = game.gusts.single { it.direction == direction }
+            return draftPass(game, draft)
+        }
+
+        for (direction in listOf(-1, 1)) {
+            assertEquals(pass(direction), pass(direction))
+        }
+    }
+
+    @Test fun overlappingDraftsCancelOrKeepTheirBoundedPush() {
+        val game = GameCore()
+        game.start()
+        val step = 1f / 60f
+        val up = WindGust(GameCore.BIRD_X - 35f, GameCore.GUST_WIDTH, -1, 0)
+        val down = up.copy(direction = 1)
+        game.gusts += listOf(up, down)
+        assertEquals(0f, windSpeed(game, step), 0.01f)
+        down.strength = 0.5f
+        assertEquals(-GameCore.GUST_DRIFT / 2f, windSpeed(game, step), 0.01f)
+        game.gusts += up.copy()
+        assertEquals(-GameCore.GUST_DRIFT, windSpeed(game, step), 0.01f)
+    }
+
     @Test fun gustsWaitForTheIntroductionAndReserveRecoverySpaceBeforeTheNextWall() {
         val alwaysGust =
             object : Random() {
@@ -146,6 +174,7 @@ class GameCoreTest {
         game.walls.last().x = 900f
         game.update(1f / 60f)
         assertEquals(1, game.gusts.size)
+        draftPass(game, gust)
     }
 
     @Test fun aPulseOutsideTheWeakBandDoesNotOpenTheWallAndCanBeRetried() {
@@ -412,6 +441,27 @@ class GameCoreTest {
         assertFailsWith<IllegalArgumentException> { GameCore(level = Campaign.levels.first(), bossRush = true).reset() }
     }
 
+    @Test fun ravenDraftsUseTheSameProfileInBothDirections() {
+        for (direction in listOf(-1, 1)) {
+            val windDirection =
+                object : Random() {
+                    override fun nextBits(bitCount: Int) = if (direction < 0 && bitCount == 1) 1 else 0
+                }
+            val game = GameCore(random = windDirection)
+            game.summonBoss(BossKind.NIGHT_RAVEN)
+            game.start()
+            repeat(120) { tick ->
+                if (game.gusts.isEmpty()) {
+                    if (tick > 0 && tick % 37 == 0) game.flap()
+                    game.update(1f / 60f)
+                }
+            }
+            val draft = game.gusts.single()
+            assertEquals(direction, draft.direction)
+            draftPass(game, draft)
+        }
+    }
+
     @Test fun anEnragedBossBlowsAwayDraftsAlreadyInTheSky() {
         val game = GameCore()
         game.start()
@@ -426,6 +476,7 @@ class GameCoreTest {
         assertTrue(draft.dispersing)
         game.update(1f / 60f)
         assertTrue(draft.strength < 1f)
+        assertEquals(GameCore.GUST_DRIFT * draft.strength, windSpeed(game, 1f / 60f), 0.01f)
         repeat((GameCore.GUST_DISPERSE_SECONDS * 60).toInt() + 2) {
             if (game.birdY > 300f && game.birdVy > 0f) game.flap()
             game.update(1f / 60f)
@@ -518,6 +569,42 @@ class GameCoreTest {
         assertEquals(0, game.score)
     }
 
+    /** Fly a real draft from approach to clear air, starting just before its leading edge. */
+    private fun draftPass(
+        game: GameCore,
+        draft: WindGust,
+    ): List<Float> {
+        val step = 1f / 60f
+        draft.x = GameCore.BIRD_X + 8f
+        game.invincible = true
+        val push =
+            List(90) { tick ->
+                if (tick % 37 == 0) game.flap()
+                val wind = windSpeed(game, step) * draft.direction
+                assertTrue(game.birdY in (GameCore.TOP + GameCore.BIRD_RADIUS + 1f)..(GameCore.BOTTOM - GameCore.BIRD_RADIUS - 1f))
+                wind
+            }
+        assertEquals(0f, push.first(), 0.01f, "Calm before the draft")
+        assertEquals(0f, push.last(), 0.01f, "Calm after the draft")
+        assertTrue(push.count { abs(it - GameCore.GUST_DRIFT) < 0.01f } >= 20, "Sustained full-strength push")
+        assertTrue(push.all { it in -0.01f..GameCore.GUST_DRIFT + 0.01f }, "The push stays in the marked direction")
+        val firstFull = push.indexOfFirst { abs(it - GameCore.GUST_DRIFT) < 0.01f }
+        val lastFull = push.indexOfLast { abs(it - GameCore.GUST_DRIFT) < 0.01f }
+        val changes = push.zipWithNext { before, after -> after - before }
+        assertTrue(changes.take(firstFull).all { it in -0.01f..40f }, "The push ramps up on entry")
+        assertTrue(changes.drop(lastFull).all { it in -40f..0.01f }, "The push ramps down on exit")
+        return push
+    }
+
+    private fun windSpeed(
+        game: GameCore,
+        step: Float,
+    ): Float {
+        val before = game.birdY
+        game.update(step)
+        return (game.birdY - before) / step - game.birdVy
+    }
+
     /** A simple one-thumb controller: quick flaps for height, a real 0.2 s hold to aim. */
     private fun guide(
         game: GameCore,
@@ -568,9 +655,9 @@ class GameCoreTest {
         val incoming = boss.shots.filter { it.x + it.radius > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
         // Give blasts in flight a wide berth rather than steering back toward the bird.
         val danger =
-            incoming.firstOrNull {
-                kotlin.math.abs(it.heightAt(GameCore.BIRD_X) - game.birdY) < it.radius + GameCore.BIRD_RADIUS + 70f
-            }
+            incoming
+                .minByOrNull { abs(it.heightAt(GameCore.BIRD_X) - game.birdY) }
+                ?.takeIf { abs(it.heightAt(GameCore.BIRD_X) - game.birdY) < it.radius + GameCore.BIRD_RADIUS + 70f }
         if (danger != null && incoming.size <= 2) {
             // Dodge a single blast by committing to one side: drop below it, or climb above it.
             val crossing = danger.heightAt(GameCore.BIRD_X)

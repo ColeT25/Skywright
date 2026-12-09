@@ -65,6 +65,8 @@ data class Spark(
     val warm: Boolean = false,
 )
 
+private const val GUST_EDGE_WIDTH = 20f
+
 data class WindGust(
     var x: Float,
     val width: Float,
@@ -76,6 +78,15 @@ data class WindGust(
 ) {
     init {
         require(width > 0f && direction in -1..1 && direction != 0)
+    }
+
+    /** Signed fraction of the full wind speed at this horizontal position. */
+    internal fun pushAt(worldX: Float): Float {
+        val distanceFromEdge = min(worldX - x, x + width - worldX)
+        val edgeWidth = min(GUST_EDGE_WIDTH, width / 2f)
+        val edge = (distanceFromEdge / edgeWidth).coerceIn(0f, 1f)
+        // Smoothstep keeps the push and its slope continuous at the edges and at full strength.
+        return direction * strength * edge * edge * (3f - 2f * edge)
     }
 }
 
@@ -398,23 +409,27 @@ class GameCore(
                 if (gliding) GLIDE_FALL_LIMIT else 430f,
                 birdVy + (if (gliding) GLIDE_GRAVITY else GRAVITY) * dt,
             )
-        birdY += (birdVy + (activeGust()?.let { it.direction * it.strength } ?: 0f) * GUST_DRIFT) * dt
-
         val speed = wallSpeed()
-        distanceTravelled += speed * dt
+        val scroll = speed * dt
+        // Sample halfway through the scroll so movement and the boss use the same wind for this tick.
+        val sampleX = BIRD_X + scroll / 2f
+        val wind = gusts.fold(0f) { push, gust -> push + gust.pushAt(sampleX) }.coerceIn(-1f, 1f)
+        birdY += (birdVy + wind * GUST_DRIFT) * dt
+
+        distanceTravelled += scroll
         walls.forEach { wall ->
-            wall.x -= speed * dt
+            wall.x -= scroll
             if (wall.gapCenter != null) wall.openAge += dt else wall.driftPhase += DRIFT_RATE * dt
             wall.missAge = max(0f, wall.missAge - dt)
         }
         gusts.forEach {
-            it.x -= speed * dt
+            it.x -= scroll
             if (it.dispersing) it.strength = max(0f, it.strength - dt / GUST_DISPERSE_SECONDS)
         }
 
         boss?.let { foe ->
             if (foe.enraged) gusts.forEach { it.dispersing = true }
-            val draft = activeGust()?.takeIf { !it.dispersing }?.direction ?: 0
+            val draft = wind.compareTo(0f)
             foe.update(dt, birdY, events, draft)
             if (foe.windRequested) {
                 foe.windRequested = false
