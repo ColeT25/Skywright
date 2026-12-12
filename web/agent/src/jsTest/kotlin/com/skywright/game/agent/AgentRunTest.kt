@@ -105,6 +105,11 @@ class AgentRunTest {
             commands++
         }
         assertEquals(GamePhase.WON, run.core.phase)
+        val restored = decodeSession(encodeSession(run))
+        assertTrue(GameEvent.WIN in restored.core.events)
+        val summary = JSON.parse<dynamic>(summarize(restored, compact = false))
+        assertEquals("won", summary.outcome)
+        assertEquals(commands, summary.commands)
     }
 
     private fun pilot(run: AgentRun): Command {

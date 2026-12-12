@@ -25,32 +25,30 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 - **No reaction-time modes beyond the turn cost.** Perception delay, input noise, real-time play and turn budgets were considered and dropped in favor of the fixed cost per command.
 - **No precomputed hints.** The state reports what is drawn on screen, not values worked out from it.
 
+## Available in the CLI
+
+### Harder starts
+
+- **Endless from a later point.** `new endless --sunrise 60` starts at 60% of the way to dawn. The first walls use the seeded Endless generator at that difficulty, with faster scroll, narrower openings, and chances for drifting bands and drafts. The next regular boss is scheduled from the chosen start.
+- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, or `raven`, and add `--enraged` to start Kestrel or Raven at their enrage health. `retry` and the browser replay viewer use the recorded settings.
+
+### Results that can be compared
+
+`summary` reports the flight, current outcome (`playing`, `crashed`, or `won`), elapsed game time in milliseconds, successful move command count, seed, and turn cost. The turn cost in ticks is exact, and the millisecond value is rounded to a tenth. Each move still pays the configured cost. `state` and `summary` spend no game time and leave the session unchanged. A later sunrise advances the dawn clock, while summary time and command count start at zero. Older session files have no command count, so the summary shows `null` until a new flight or retry.
+
+### Smaller output and event history
+
+`state` repeats the previous move's events, including a terminal `hit` or `win`. Add `--compact` to any JSON-producing command for one-line JSON. Compact state omits empty events, walls, drafts and boss shots, as well as an absent boss.
+
 ## Future improvements
 
-Roughly in priority order.
-
-### 1. A blind agent test
+### A blind agent test
 
 Give a fresh agent only the CLI path and "play 1-1", with nothing from the codebase, and record how many attempts each level takes. This is the real measure of difficulty and of whether `help` is enough on its own. Repeating it after changes would show whether they help.
 
-### 2. Harder starts
+### Optional ASCII view
 
-To make play less routine and more interesting, let an agent start where the game is already hard instead of grinding through the easy opening:
-
-- **Endless from a later point:** `new endless --sunrise 60` would start at 60% of the way to dawn, with narrower openings, faster walls, drifting bands and drafts from the first wall. `GameCore` would need a way to start its clock part-way through.
-- **Straight into a boss:** `new endless --boss raven` (optionally `--enraged`), matching the browser's `?boss=raven&enraged` shortcuts.
-
-These make each command matter more without making the game easier. The alternative, a "hold altitude" helper command, would cut the routine moves but take over the hardest skill in the game, so it is not planned.
-
-### 3. Results that can be compared
-
-A `summary` command, or fields in the state when a flight ends: the result, game time, number of commands, and the turn cost and seed used. That makes runs comparable across agents, settings and changes to the game, and it could feed a results table for the blind test.
-
-### 4. Smaller conveniences
-
-- **Keep the last command's events in the session**, so `state` can show them again. Today a missed `win` or `hit` survives only as the phase.
-- **A shorter output mode**, such as leaving out unchanged or empty fields, to cut tokens on long flights.
-- **An optional ASCII view of the screen**, for agents that reason better from a picture.
+Evaluate a separate screen view for agents that reason better from a picture.
 
 ## Engineering follow-ups
 

@@ -8,6 +8,7 @@ import com.skywright.game.Campaign
 import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -16,7 +17,10 @@ import kotlin.math.roundToInt
  * time until impact, is worked out for the agent. Positions use the game's
  * 360 x 720 coordinates, with y growing downward.
  */
-fun observe(run: AgentRun): String {
+fun observe(
+    run: AgentRun,
+    compact: Boolean = false,
+): String {
     val core = run.core
     val setup = run.setup
     val level = Campaign.level(setup.flight)
@@ -28,14 +32,8 @@ fun observe(run: AgentRun): String {
             else -> "Endless (seed ${setup.seed})"
         }
     fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
-    fields["phase"] =
-        when (core.phase) {
-            GamePhase.PLAYING -> "playing"
-            GamePhase.OVER -> "crashed"
-            GamePhase.WON -> "won"
-            else -> core.phase.name.lowercase()
-        }
-    fields["timeMs"] = run.tick * 1000 / AgentRun.TICKS_PER_SECOND
+    fields["phase"] = outcome(core.phase)
+    fields["timeMs"] = flightTimeMs(run)
     fields["events"] = core.events.map { it.name.lowercase() }
     fields["score"] =
         when {
@@ -111,11 +109,55 @@ fun observe(run: AgentRun): String {
                 "strength" to percent(it.strength),
             )
         }
-    fields["boss"] = core.boss?.let(::describeBoss)
-    return toJson(fields)
+    fields["boss"] = core.boss?.let { describeBoss(it, compact) }
+    if (compact) {
+        for (key in listOf("events", "walls", "drafts")) {
+            if ((fields[key] as List<*>).isEmpty()) fields.remove(key)
+        }
+        if (fields["boss"] == null) fields.remove("boss")
+    }
+    return toJson(fields, compact)
 }
 
-private fun describeBoss(boss: BossFight): Map<String, Any?> {
+internal fun summarize(
+    run: AgentRun,
+    compact: Boolean,
+): String {
+    val setup = run.setup
+    val fields =
+        linkedMapOf<String, Any?>(
+            "flight" to setup.flight,
+            "outcome" to outcome(run.core.phase),
+            "timeMs" to flightTimeMs(run),
+            "commands" to run.commandCount,
+            "seed" to setup.seed,
+            "turnTicks" to setup.turnTicks,
+            "turnMs" to (setup.turnTicks * 1000.0 / AgentRun.TICKS_PER_SECOND),
+        )
+    setup.endlessStart?.let { start ->
+        fields["sunrise"] = start.sunrise
+        start.boss?.let {
+            fields["boss"] = it.title
+            fields["enraged"] = start.enraged
+        }
+    }
+    return toJson(fields, compact)
+}
+
+private fun outcome(phase: GamePhase): String =
+    when (phase) {
+        GamePhase.PLAYING -> "playing"
+        GamePhase.OVER -> "crashed"
+        GamePhase.WON -> "won"
+        else -> phase.name.lowercase()
+    }
+
+private fun flightTimeMs(run: AgentRun): Int = (run.tick.toLong() * 1000 / AgentRun.TICKS_PER_SECOND).toInt()
+
+private fun describeBoss(
+    boss: BossFight,
+    compact: Boolean,
+): Map<String, Any?> {
     val entry =
         linkedMapOf<String, Any?>(
             "name" to boss.kind.title,
@@ -149,27 +191,35 @@ private fun describeBoss(boss: BossFight): Map<String, Any?> {
                 )
         else -> Unit
     }
-    entry["shots"] =
+    val shots =
         boss.shots.filter { it.x - it.radius < GameCore.WIDTH }.map { shot ->
             linkedMapOf<String, Any?>("x" to shot.x, "y" to shot.y, "vx" to shot.vx, "vy" to shot.vy, "radius" to shot.radius).apply {
                 shot.laneY?.let { put("lane", it) }
             }
         }
+    if (!compact || shots.isNotEmpty()) entry["shots"] = shots
     return entry
 }
 
 private fun percent(fraction: Float): String = "${(fraction * 100).roundToInt()}%"
 
 /** One top-level field per line keeps the output easy to skim in a terminal. */
-internal fun toJson(fields: Map<String, Any?>): String =
-    fields.entries.joinToString(",\n", "{\n", "\n}") { (key, value) -> "${jsonValue(key)}: ${jsonValue(value)}" }
+internal fun toJson(
+    fields: Map<String, Any?>,
+    compact: Boolean,
+): String =
+    if (compact) {
+        jsonValue(fields)
+    } else {
+        fields.entries.joinToString(",\n", "{\n", "\n}") { (key, value) -> "${jsonValue(key)}: ${jsonValue(value)}" }
+    }
 
 internal fun jsonValue(value: Any?): String =
     when (value) {
         null -> "null"
         is Boolean -> value.toString()
         // Tenths of a pixel are finer than anything the game can tell apart.
-        is Number -> ((value.toDouble() * 10).roundToInt() / 10.0).toString()
+        is Number -> (floor(value.toDouble() * 10 + 0.5) / 10.0).toString()
         is String -> JSON.stringify(value)
         is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (key, item) -> "${jsonValue(key.toString())}:${jsonValue(item)}" }
         is Iterable<*> -> value.joinToString(",", "[", "]") { jsonValue(it) }

@@ -1,7 +1,9 @@
 package com.skywright.game.agent
 
 import com.skywright.game.Campaign
+import com.skywright.game.EndlessStart
 import com.skywright.game.GameCore
+import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -21,6 +23,7 @@ data class RunSetup(
     val flight: String,
     val seed: Int = DEFAULT_SEED,
     val turnTicks: Int = DEFAULT_TURN_TICKS,
+    val endlessStart: EndlessStart? = null,
 ) {
     companion object {
         const val ENDLESS = "endless"
@@ -34,6 +37,7 @@ data class RunSetup(
     }
 
     init {
+        require(endlessStart == null || flight == ENDLESS) { "--sunrise, --boss, and --enraged are only available for Endless." }
         require(turnTicks >= 0) { "The turn cost can't be negative." }
         require(flight == ENDLESS || flight == RUSH || Campaign.level(flight) != null) {
             "Unknown flight \"$flight\". Use a level code from 1-1 to 3-5, \"endless\", or \"rush\"."
@@ -78,6 +82,8 @@ class AgentRun(
             setup: RunSetup,
             inputs: List<Input>,
             tick: Int,
+            commandCount: Int? = null,
+            events: List<GameEvent> = emptyList(),
         ): AgentRun =
             AgentRun(setup).apply {
                 inputs.forEach { input ->
@@ -88,17 +94,23 @@ class AgentRun(
                 require(tick >= this.tick) { "The session's input log is corrupt." }
                 advance(tick - this.tick)
                 core.events.clear()
+                core.events.addAll(events)
+                this.commandCount = commandCount
             }
     }
 
     val core: GameCore =
         when (setup.flight) {
-            RunSetup.ENDLESS -> GameCore(Random(setup.seed))
+            RunSetup.ENDLESS -> GameCore(Random(setup.seed), endlessStart = setup.endlessStart)
             RunSetup.RUSH -> GameCore(Random(setup.seed), bossRush = true)
             else -> GameCore(Random(setup.seed), level = Campaign.level(setup.flight))
         }.apply { start() }
 
     var tick = 0
+        private set
+
+    // Legacy sessions recorded inputs but no commands. Waits are absent from the log.
+    var commandCount: Int? = 0
         private set
     private val recorded = mutableListOf<Input>()
     val inputs: List<Input> get() = recorded
@@ -114,6 +126,7 @@ class AgentRun(
             Command.Release -> check(holding) { "Nothing is held. Use `press` first." }
             is Command.Wait -> Unit
         }
+        commandCount = commandCount?.plus(1)
         core.events.clear()
         advance(setup.turnTicks)
         if (finished) return

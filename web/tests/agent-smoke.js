@@ -42,11 +42,41 @@ try {
     [9, 1],
     [9, 0],
   ]);
-  assert.equal(JSON.parse(run("state").stdout).timeMs, 150);
+  assert.deepEqual(JSON.parse(run("state").stdout), flapped);
+  assert.deepEqual(JSON.parse(run("summary").stdout), {
+    flight: "1-1",
+    outcome: "playing",
+    timeMs: 150,
+    commands: 1,
+    seed: 19,
+    turnTicks: 9,
+    turnMs: 150,
+  });
 
   const separate = run("new", "rush", "--free", "--session", "other.json");
   assert.equal(separate.code, 0, separate.stderr);
   assert.equal(JSON.parse(run("state").stdout).flight, "1-1 First Flight");
+
+  const late = run("new", "endless", "--sunrise", "60", "--seed", "7");
+  assert.equal(late.code, 0, late.stderr);
+  assert.equal(JSON.parse(late.stdout).sunrise, "60%");
+  assert.equal(JSON.parse(late.stdout).sky.scroll, 170);
+
+  const boss = run("new", "endless", "--boss", "raven", "--enraged", "--free");
+  assert.equal(boss.code, 0, boss.stderr);
+  assert.equal(JSON.parse(boss.stdout).boss.health, "2/5");
+  const compact = run("state", "--compact");
+  assert.equal(compact.stdout.trimEnd().split("\n").length, 1);
+  assert.equal(JSON.parse(compact.stdout).boss.enraged, true);
+  assert.equal(JSON.parse(compact.stdout).walls, undefined);
+  const crash = JSON.parse(run("wait", "10s").stdout);
+  assert.equal(crash.phase, "crashed");
+  assert.deepEqual(JSON.parse(run("state").stdout).events, crash.events);
+  const result = JSON.parse(run("summary").stdout);
+  assert.equal(result.outcome, "crashed");
+  assert.equal(result.commands, 1);
+  assert.equal(result.turnTicks, 0);
+  assert.equal(result.timeMs, crash.timeMs);
 
   const mistake = run("jump");
   assert.equal(mistake.code, 1);

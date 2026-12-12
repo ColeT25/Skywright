@@ -1,5 +1,9 @@
 package com.skywright.game.agent
 
+import com.skywright.game.BossKind
+import com.skywright.game.EndlessStart
+import com.skywright.game.GameEvent
+
 /** Reads and writes session files; the Node entry point backs it with the file system. */
 interface SessionStore {
     fun load(path: String): String?
@@ -41,21 +45,27 @@ private fun dispatch(
     val name = args.positional.firstOrNull() ?: return help()
     val path = args.options["session"] ?: DEFAULT_SESSION
     if (name == "help") return help()
+    val compact = "compact" in args.flags
     if (name == "new") {
         val setup = newSetup(args)
-        return save(AgentRun(setup), store, path)
+        return save(AgentRun(setup), store, path, compact)
     }
+    require(!args.hasStartOptions) { "--sunrise, --boss, and --enraged are only available with `new endless`." }
     val saved = store.load(path) ?: throw IllegalStateException("No session at $path. Start one with `new 1-1`.")
     val run = decodeSession(saved)
     val command =
         when (name) {
             "state" -> {
                 args.expectArguments(0)
-                return observe(run)
+                return observe(run, compact)
+            }
+            "summary" -> {
+                args.expectArguments(0)
+                return summarize(run, compact)
             }
             "retry" -> {
                 args.expectArguments(0)
-                return save(AgentRun(run.setup), store, path)
+                return save(AgentRun(run.setup), store, path, compact)
             }
             "flap" -> Command.Flap.also { args.expectArguments(0) }
             "press" -> Command.Press.also { args.expectArguments(0) }
@@ -65,7 +75,7 @@ private fun dispatch(
             else -> throw IllegalArgumentException("Unknown command \"$name\". Run `help` to see the commands.")
         }
     run.perform(command)
-    return save(run, store, path)
+    return save(run, store, path, compact)
 }
 
 private fun newSetup(args: ParsedArgs): RunSetup {
@@ -73,9 +83,13 @@ private fun newSetup(args: ParsedArgs): RunSetup {
     val turnMs = args.options["turn-ms"]?.let { parseMilliseconds(it, MAX_TURN_MS) }
     require(!(args.flags.contains("free") && turnMs != null)) { "Use either --free or --turn-ms, not both." }
     val seed = args.options["seed"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("The seed must be a whole number.") }
+    val flight = args.positional[1].lowercase()
+    require(!args.hasStartOptions || flight == RunSetup.ENDLESS) { "Start options are only available with `new endless`." }
+    val endlessStart = if (args.hasStartOptions) parseEndlessStart(args) else null
     return RunSetup(
-        flight = args.positional[1].lowercase(),
+        flight = flight,
         seed = seed ?: RunSetup.DEFAULT_SEED,
+        endlessStart = endlessStart,
         turnTicks =
             when {
                 args.flags.contains("free") -> 0
@@ -85,13 +99,30 @@ private fun newSetup(args: ParsedArgs): RunSetup {
     )
 }
 
+private fun parseEndlessStart(args: ParsedArgs): EndlessStart {
+    val sunrise =
+        args.options["sunrise"]?.let {
+            it.toIntOrNull() ?: throw IllegalArgumentException("Sunrise must be a whole percentage from 0 to 100.")
+        }
+    val boss =
+        when (args.options["boss"]?.lowercase()) {
+            null -> null
+            "owl" -> BossKind.GREY_OWL
+            "kestrel" -> BossKind.KESTREL
+            "raven" -> BossKind.NIGHT_RAVEN
+            else -> throw IllegalArgumentException("Choose --boss owl, kestrel, or raven.")
+        }
+    return EndlessStart(sunrise ?: 0, boss, "enraged" in args.flags)
+}
+
 private fun save(
     run: AgentRun,
     store: SessionStore,
     path: String,
+    compact: Boolean,
 ): String {
     store.save(path, encodeSession(run))
-    return observe(run)
+    return observe(run, compact)
 }
 
 private class ParsedArgs(
@@ -100,6 +131,7 @@ private class ParsedArgs(
     val positional = mutableListOf<String>()
     val options = mutableMapOf<String, String>()
     val flags = mutableSetOf<String>()
+    val hasStartOptions: Boolean get() = "sunrise" in options || "boss" in options || "enraged" in flags
 
     init {
         val tokens = raw.iterator()
@@ -111,8 +143,8 @@ private class ParsedArgs(
             }
             when (val name = token.removePrefix("--")) {
                 "help" -> positional.add(0, "help")
-                "free" -> flags += name
-                "session", "seed", "turn-ms" -> {
+                "free", "enraged", "compact" -> flags += name
+                "session", "seed", "turn-ms", "sunrise", "boss" -> {
                     require(tokens.hasNext()) { "--$name needs a value." }
                     options[name] = tokens.next()
                 }
@@ -155,7 +187,15 @@ internal fun encodeSession(run: AgentRun): String =
         append(",\"flight\":${JSON.stringify(run.setup.flight)}")
         append(",\"seed\":${run.setup.seed}")
         append(",\"turnTicks\":${run.setup.turnTicks}")
+        run.setup.endlessStart?.let { start ->
+            append(",\"sunrise\":${start.sunrise}")
+            start.boss?.let { append(",\"boss\":${JSON.stringify(it.name)}") }
+            append(",\"enraged\":${start.enraged}")
+        }
         append(",\"tick\":${run.tick}")
+        append(",\"commands\":${run.commandCount}")
+        val lastMoveEvents = if (run.commandCount == 0) emptyList() else run.core.events
+        append(",\"events\":${jsonValue(lastMoveEvents.map { it.name.lowercase() })}")
         append(",\"inputs\":")
         append(run.inputs.joinToString(",", "[", "]") { "[${it.tick},${if (it.down) 1 else 0}]" })
         append("}\n")
@@ -171,14 +211,38 @@ internal fun decodeSession(text: String): AgentRun {
     require(data != null && data.skywright == SESSION_FORMAT) { "The session file isn't a Skywright session." }
     val flight = data.flight as? String ?: throw IllegalArgumentException("The session file has no flight.")
     val inputs = data.inputs as? Array<dynamic> ?: throw IllegalArgumentException("The session file has no input log.")
+    val endlessStart =
+        if (data.sunrise != null || data.boss != null || data.enraged != null) {
+            EndlessStart(
+                sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise),
+                boss = (data.boss as? String)?.let(BossKind::valueOf),
+                enraged = data.enraged == true,
+            )
+        } else {
+            null
+        }
+    val commandCount = if (data.commands == null) null else wholeNumber(data.commands)
+    require(commandCount == null || commandCount >= 0) { "The session's command count is invalid." }
+    val events =
+        if (data.events == null) {
+            emptyList()
+        } else {
+            val entries = data.events as? Array<dynamic> ?: throw IllegalArgumentException("The session's events are corrupt.")
+            entries.map { event ->
+                GameEvent.entries.firstOrNull { it.name.lowercase() == event }
+                    ?: throw IllegalArgumentException("The session's events are corrupt.")
+            }
+        }
     return AgentRun.replay(
-        RunSetup(flight, wholeNumber(data.seed), wholeNumber(data.turnTicks)),
+        RunSetup(flight, wholeNumber(data.seed), wholeNumber(data.turnTicks), endlessStart),
         inputs.map { pair ->
             val entry = pair as? Array<dynamic> ?: throw IllegalArgumentException("The session's input log is corrupt.")
             require(entry.size == 2) { "The session's input log is corrupt." }
             Input(wholeNumber(entry[0]), wholeNumber(entry[1]) == 1)
         },
         wholeNumber(data.tick),
+        commandCount,
+        events,
     )
 }
 
@@ -228,7 +292,7 @@ private fun help(): String =
         enraged       at low health the bird gets faster and fires twice.
 
     TIMING
-      Timed mode (the default): every command first lets 150 ms of game time
+      Timed mode (the default): every move first lets 150 ms of game time
       pass, then your input lands. The world keeps moving while you decide,
       like a player's reaction time. Change the cost with --turn-ms.
       Free mode (new ... --free): time stands still between commands.
@@ -236,19 +300,29 @@ private fun help(): String =
     COMMANDS
       new <flight> [--free] [--turn-ms N] [--seed N]
                       Start a flight: a level from 1-1 to 3-5, endless, or rush.
+      new endless --sunrise N
+                      Start at N percent of the way to dawn (0–100).
+      new endless --boss owl|kestrel|raven [--enraged]
+                      Start in the chosen boss fight. Kestrel and Raven can
+                      start enraged. Can be combined with --sunrise.
       flap            Flap once.
       glide <time>    Flap, hold for <time>, then release. 180 ms or more
                       glides and fires.
       wait <time>     Let time pass without input.
       press           Start holding (a flap, then a glide after 180 ms).
       release         Let go; fires if the hold has become a glide.
-      state           Show the current state again. Costs no time.
+      state           Show the current state and last move's events again.
+      summary         Show outcome, game time, command count, seed and turn
+                      cost as JSON. State and summary cost no time.
       retry           Restart the same flight.
       help            Show this help.
 
-      Times are written 400, 400ms, or 0.4s. Every command except help prints
-      the state afterward, including "events": what happened during the
-      command, such as flap, fire, open, miss, score, hit, or win.
+      Times are written 400, 400ms, or 0.4s. Flight commands print the state
+      afterward, including "events" such as flap, fire, open, miss, score,
+      hit, or win. Only successful move commands count toward the summary.
+      Older sessions may show null for the command count.
+      Add --compact for single-line JSON that omits empty events, walls,
+      drafts and boss shots, and omits boss when no bird is present.
       Add --session <file> to any command to keep several flights apart. The
       default is $DEFAULT_SESSION in the current directory.
 

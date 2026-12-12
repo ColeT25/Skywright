@@ -1,6 +1,8 @@
 package com.skywright.game.web
 
+import com.skywright.game.BossKind
 import com.skywright.game.Campaign
+import com.skywright.game.EndlessStart
 import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
 import kotlin.random.Random
@@ -16,10 +18,12 @@ internal data class ReplayInput(
 internal class ReplaySession(
     private val flight: String,
     private val seed: Int,
+    private val endlessStart: EndlessStart?,
     val endTick: Int,
     val inputs: List<ReplayInput>,
 ) {
-    fun start(): GameCore = GameCore(Random(seed), level = Campaign.level(flight), bossRush = flight == "rush").apply { start() }
+    fun start(): GameCore =
+        GameCore(Random(seed), level = Campaign.level(flight), bossRush = flight == "rush", endlessStart = endlessStart).apply { start() }
 }
 
 /** Reads the session format written by the agent CLI. */
@@ -37,6 +41,17 @@ internal fun parseReplay(text: String): ReplaySession {
     require(flight != null && (flight == "endless" || flight == "rush" || Campaign.level(flight) != null)) {
         "The session file has an unknown flight."
     }
+    val endlessStart =
+        if (data.sunrise != null || data.boss != null || data.enraged != null) {
+            require(flight == "endless") { "Start options are only available for Endless." }
+            EndlessStart(
+                sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise),
+                boss = (data.boss as? String)?.let(BossKind::valueOf),
+                enraged = data.enraged == true,
+            )
+        } else {
+            null
+        }
     val seed = wholeNumber(data.seed)
     require(wholeNumber(data.turnTicks) >= 0) { "The session's turn cost is invalid." }
     val endTick = wholeNumber(data.tick)
@@ -55,7 +70,7 @@ internal fun parseReplay(text: String): ReplaySession {
             holding = !holding
             ReplayInput(tick, holding)
         }
-    return ReplaySession(flight, seed, endTick, inputs)
+    return ReplaySession(flight, seed, endlessStart, endTick, inputs)
 }
 
 private fun wholeNumber(value: dynamic): Int {

@@ -43,10 +43,120 @@ class AgentCliTest {
         store.run("new", "2-1")
         val before = store.run("glide", "400ms").output
         val saved = store.files[DEFAULT_SESSION]
-        val again = store.run("state").state()
+        assertEquals(before, store.run("state").output)
         assertEquals(saved, store.files[DEFAULT_SESSION])
-        assertEquals(JSON.parse<dynamic>(before).moth.y, again.moth.y)
-        assertEquals(0, (again.events as Array<String>).size)
+    }
+
+    @Test fun laterEndlessStartsAreSeededAndRetryAtTheSameDawnProgress() {
+        val store = MemoryStore()
+        val default = store.run("new", "endless").output
+        assertEquals(default, store.run("new", "endless", "--sunrise", "0").output)
+        val args = arrayOf("new", "endless", "--sunrise", "60", "--seed", "-2147483648")
+        val start = store.run(*args)
+        assertEquals("60%", start.state().sunrise)
+        assertEquals(170, start.state().sky.scroll)
+        assertEquals(0, start.state().timeMs)
+        assertEquals(-2147483648, store.run("summary").state().seed)
+        assertEquals(60, store.run("summary").state().sunrise)
+        val firstMove = store.run("wait", "100ms").output
+        assertEquals(firstMove, store.run("state").output)
+        assertEquals(start.output, store.run("retry").output)
+        assertEquals(0, store.run("summary").state().commands)
+        assertEquals(firstMove, store.run("wait", "100ms").output)
+        assertEquals("100%", store.run("new", "endless", "--sunrise", "100").state().sunrise)
+    }
+
+    @Test fun directBossStartsPersistTheirKindAndEnragedHealth() {
+        val store = MemoryStore()
+        assertEquals(
+            "Grey Owl",
+            store
+                .run("new", "endless", "--boss", "owl")
+                .state()
+                .boss.name,
+        )
+        val raven = store.run("new", "endless", "--boss", "RAVEN").state().boss
+        assertEquals("5/5", raven.health)
+        assertEquals(false, raven.enraged)
+        val kestrel = store.run("new", "endless", "--boss", "kestrel", "--enraged").state().boss
+        assertEquals("1/4", kestrel.health)
+        assertEquals(true, kestrel.enraged)
+        val args = arrayOf("new", "endless", "--boss", "raven", "--enraged", "--sunrise", "60")
+        val start = store.run(*args)
+        val moved = store.run("flap")
+        val state = store.run("state")
+        assertEquals(moved.output, state.output)
+        assertEquals("60%", state.state().sunrise)
+        assertEquals("2/5", state.state().boss.health)
+        assertEquals(true, state.state().boss.enraged)
+        assertEquals(start.output, store.run("retry").output)
+        val summary = store.run("summary").state()
+        assertEquals("Night Raven", summary.boss)
+        assertEquals(true, summary.enraged)
+    }
+
+    @Test fun summaryCountsMovesWithoutSpendingTimeOrChangingTheSession() {
+        val store = MemoryStore()
+        store.run("new", "endless", "--turn-ms", "20", "--seed", "42")
+        store.run("flap")
+        val waited = store.run("wait", "0ms").state()
+        assertEquals(0, (waited.events as Array<String>).size)
+        assertEquals(0, (store.run("state").state().events as Array<String>).size)
+        assertEquals(1, store.run("release").exitCode)
+        val saved = store.files[DEFAULT_SESSION]
+        val summary = store.run("summary").state()
+        assertEquals("endless", summary.flight)
+        assertEquals("playing", summary.outcome)
+        assertEquals(2, summary.commands)
+        assertEquals(waited.timeMs, summary.timeMs)
+        assertEquals(33, summary.timeMs)
+        assertEquals(42, summary.seed)
+        assertEquals(1, summary.turnTicks)
+        assertEquals(16.7, summary.turnMs)
+        assertEquals(saved, store.files[DEFAULT_SESSION])
+    }
+
+    @Test fun legacySessionsKeepTheirUnknownCountAndRecordNewEvents() {
+        val store = MemoryStore()
+        store.files[DEFAULT_SESSION] =
+            """{"skywright":1,"flight":"1-1","seed":19,"turnTicks":9,"tick":9,"inputs":[[9,1],[9,0]]}"""
+        assertEquals(0, (store.run("state").state().events as Array<String>).size)
+        assertEquals(null, store.run("summary").state().commands)
+        store.run("wait", "10s")
+        assertEquals("hit", (store.run("state").state().events as Array<String>).last())
+        assertEquals(null, store.run("summary").state().commands)
+        store.run("retry")
+        assertEquals(0, store.run("summary").state().commands)
+    }
+
+    @Test fun compactOutputIsSingleLineAndOmitsOnlyEmptySections() {
+        val store = MemoryStore()
+        val regular = store.run("new", "endless", "--boss", "raven")
+        val compact = store.run("state", "--compact")
+        val state = compact.state()
+        assertEquals(1, compact.output.lines().size)
+        assertTrue(compact.output.length < regular.output.length)
+        assertEquals(null, state.events)
+        assertEquals(null, state.walls)
+        assertEquals(null, state.drafts)
+        assertEquals(null, state.boss.shots)
+        assertEquals("Night Raven", state.boss.name)
+        val move = store.run("flap", "--compact")
+        assertEquals("flap", (move.state().events as Array<String>).single())
+        assertEquals(move.output, store.run("state", "--compact").output)
+        assertEquals(
+            1,
+            store
+                .run("summary", "--compact")
+                .output
+                .lines()
+                .size,
+        )
+
+        val wall = store.run("new", "endless", "--compact")
+        assertEquals(1, (wall.state().walls as Array<dynamic>).size)
+        assertEquals(null, wall.state().boss)
+        assertEquals(0, (store.run("state").state().drafts as Array<dynamic>).size)
     }
 
     @Test fun freeModeAndCustomTurnCostsAreSaved() {
@@ -68,8 +178,16 @@ class AgentCliTest {
     @Test fun aCrashEndsTheFlightUntilRetry() {
         val store = MemoryStore()
         store.run("new", "1-1")
-        assertEquals("crashed", store.run("wait", "10s").state().phase)
+        val crash = store.run("wait", "10s")
+        assertEquals("crashed", crash.state().phase)
+        assertEquals(crash.output, store.run("state").output)
+        assertEquals("hit", (crash.state().events as Array<String>).last())
         assertTrue(store.run("flap").output.contains("This flight is over"))
+        val summary = store.run("summary").state()
+        assertEquals("crashed", summary.outcome)
+        assertEquals(1, summary.commands)
+        assertEquals(crash.state().timeMs, summary.timeMs)
+        assertEquals(150, summary.turnMs)
         assertEquals("playing", store.run("retry").state().phase)
     }
 
@@ -116,6 +234,16 @@ class AgentCliTest {
             arrayOf("jump") to "Unknown command",
             arrayOf("state", "--loud") to "Unknown option",
             arrayOf("state", "--session") to "needs a value",
+            arrayOf("summary", "now") to "takes no arguments",
+            arrayOf("retry", "--sunrise", "60") to "only available",
+            arrayOf("new", "rush", "--boss", "owl") to "only available",
+            arrayOf("new", "endless", "--boss") to "needs a value",
+            arrayOf("new", "endless", "--boss", "eagle") to "Choose --boss",
+            arrayOf("new", "endless", "--enraged") to "requires --boss",
+            arrayOf("new", "endless", "--boss", "owl", "--enraged") to "requires --boss",
+            arrayOf("new", "endless", "--sunrise", "60.5") to "whole percentage",
+            arrayOf("new", "endless", "--sunrise", "101") to "whole percentage",
+            arrayOf("new", "endless", "--sunrise", "-1") to "whole percentage",
         ).forEach { (args, message) ->
             val result = store.run(*args)
             assertEquals(1, result.exitCode, args.joinToString(" "))
@@ -125,7 +253,12 @@ class AgentCliTest {
 
     @Test fun corruptSessionsAreRejected() {
         val store = MemoryStore()
+        val base = """{"skywright":1,"flight":"1-1","seed":19,"turnTicks":9,"tick":0,"inputs":[]"""
         listOf(
+            "$base,\"commands\":-1}" to "command count is invalid",
+            "$base,\"events\":42}" to "events are corrupt",
+            "$base,\"events\":[\"bogus\"]}" to "events are corrupt",
+            "$base,\"sunrise\":60}" to "only available for Endless",
             "not json" to "isn't valid JSON",
             "{\"skywright\":2}" to "isn't a Skywright session",
             "{\"skywright\":1,\"flight\":\"1-1\",\"seed\":19,\"turnTicks\":9,\"tick\":1.5,\"inputs\":[]}" to "corrupt",
