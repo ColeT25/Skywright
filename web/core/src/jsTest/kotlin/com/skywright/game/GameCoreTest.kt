@@ -283,7 +283,7 @@ class GameCoreTest {
         assertEquals(1, game.score)
     }
 
-    @Test fun restartResetsTheRun() {
+    @Test fun aFinishedFlightTakesNoMoreInput() {
         val game = GameCore()
         game.start()
         game.walls.first().x = 20f
@@ -293,32 +293,24 @@ class GameCoreTest {
         game.update(1f / 60f)
         assertEquals(GamePhase.OVER, game.phase)
         assertEquals(1, game.score)
-        assertTrue(game.elapsed > 0f)
+        game.takeEvents()
 
-        game.restart()
+        game.beginPress()
+        game.endPress(0.5f)
 
-        assertEquals(GamePhase.PLAYING, game.phase)
-        assertEquals(0, game.score)
-        assertEquals(0f, game.elapsed)
-        assertEquals(listOf(340f, 740f, 1140f), game.walls.map { it.x })
-        assertTrue(game.walls.all { it.gapCenter == null && !it.scored })
-        assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
+        assertEquals(GamePhase.OVER, game.phase, "A new run is a new game, not this one restarted")
+        assertEquals(1, game.score)
+        assertTrue(game.takeEvents().isEmpty())
+        val next = GameCore(game.mode)
+        assertEquals(0, next.score)
+        assertEquals(listOf(340f, 740f, 1140f), next.walls.map { it.x })
     }
 
-    @Test fun aRestartReplaysItsSeedUnlessGivenANewOne() {
-        val game = GameCore(seed = 4)
-        val firstBossAt = game.nextBossAt
-        game.start()
-        repeat(120) { game.update(1f / 60f) }
-
-        game.restart()
-        assertEquals(4, game.seed)
-        assertEquals(firstBossAt, game.nextBossAt, "The same seed plays out the same way")
-
-        game.restart(seed = 5)
-        assertEquals(5, game.seed)
-        assertEquals(GameCore(seed = 5).nextBossAt, game.nextBossAt)
-        assertNotEquals(firstBossAt, game.nextBossAt, "A new seed brings a new flight")
+    @Test fun eachSeedGivesItsOwnFlight() {
+        val first = GameCore(seed = 4)
+        assertEquals(4, first.seed)
+        assertEquals(first.nextBossAt, GameCore(seed = 4).nextBossAt, "The same seed plays out the same way")
+        assertNotEquals(first.nextBossAt, GameCore(seed = 5).nextBossAt, "A new seed brings a new flight")
     }
 
     @Test fun solidWallKillsAndPauseFreezesSimulation() {
@@ -696,7 +688,7 @@ class GameCoreTest {
         return null
     }
 
-    @Test fun retryRestoresTheAuthoredWallsAndBothWindDirections() {
+    @Test fun aNewGameOfALevelLaysOutTheSameAuthoredWallsAndBothWindDirections() {
         val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
         val initialWalls = game.walls.map { it.copy() }
         val initialGusts = game.gusts.map { it.copy() }
@@ -705,12 +697,11 @@ class GameCoreTest {
         repeat(90) { game.update(1f / 60f) }
         assertEquals(GamePhase.OVER, game.phase)
 
-        game.restart()
+        val retry = GameCore(game.mode)
 
-        assertEquals(GamePhase.PLAYING, game.phase)
-        assertEquals(initialWalls, game.walls)
-        assertEquals(initialGusts, game.gusts)
-        assertEquals(0, game.score)
+        assertEquals(initialWalls, retry.walls)
+        assertEquals(initialGusts, retry.gusts)
+        assertEquals(0, retry.score)
     }
 
     /** Fly a real draft from approach to clear air, starting just before its leading edge. */

@@ -91,9 +91,10 @@ data class WindGust(
 }
 
 /**
- * Fixed-step simulation of one [mode], driven by the browser game loop or the
- * agent CLI. Each run draws its randomness from its own [seed], so the same
- * mode, seed and inputs always play out the same way, restarts included.
+ * Fixed-step simulation of one run of [mode], driven by the browser game loop
+ * or the agent CLI. A game is one run: a new run is a new GameCore, so nothing
+ * can carry over from the last one. The run draws its randomness from [seed],
+ * so the same mode, seed and inputs always play out the same way.
  */
 class GameCore internal constructor(
     val mode: GameMode,
@@ -107,12 +108,11 @@ class GameCore internal constructor(
         seed: Int = DEFAULT_SEED,
     ) : this(mode, seed, DAWN_SECONDS, { Random(it) })
 
-    /** The current run's seed. */
-    var seed = seed
-        private set
+    /** The seed this run draws its randomness from. */
+    val seed = seed
 
-    /** The current run's gameplay random source, made fresh from [seed] for every run. */
-    private var random = newRandom(seed)
+    /** The run's gameplay random source. */
+    private val random = newRandom(seed)
 
     // The mode-specific rules below still read these; they move into per-mode rules next.
     private val level = (mode as? GameMode.Level)?.level
@@ -219,7 +219,7 @@ class GameCore internal constructor(
     private val effectsRandom = Random(EFFECTS_SEED)
 
     init {
-        reset()
+        setUpOpening()
     }
 
     /**
@@ -263,32 +263,9 @@ class GameCore internal constructor(
 
     fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - elapsed).coerceAtLeast(0f)).toInt()
 
-    /** Sets up a fresh run, from [seed] if given or else from the current one, ready to start. */
-    fun reset(seed: Int = this.seed) {
-        this.seed = seed
-        random = newRandom(seed)
-        phase = GamePhase.READY
-        birdY = 350f
-        birdVy = 0f
-        score = 0
+    /** Lays out how this run begins: its clock, and its first walls, birds or breather. */
+    private fun setUpOpening() {
         elapsedSeconds = (endless?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
-        distanceTravelled = 0f
-        guideLife = 0f
-        pressed = false
-        gliding = false
-        pressTime = 0f
-        shotCooldown = 0f
-        glideBoost = 0f
-        walls.clear()
-        gusts.clear()
-        pulses.clear()
-        sparks.clear()
-        events.clear()
-        nextWallId = 0
-        lastGapHadGust = false
-        boss = null
-        bossesDefeated = 0
-        bossPending = false
         if (bossRush) {
             rushBreather = RUSH_OPENING
         } else if (practice != null) {
@@ -365,12 +342,6 @@ class GameCore internal constructor(
         flap()
     }
 
-    /** Starts a fresh run at once, from [seed] if given or else from the current one. */
-    fun restart(seed: Int = this.seed) {
-        reset(seed)
-        start()
-    }
-
     fun pause() {
         if (phase == GamePhase.PLAYING) {
             cancelPress()
@@ -387,9 +358,9 @@ class GameCore internal constructor(
         if (pressed || phase == GamePhase.PAUSED) return
         when (phase) {
             GamePhase.READY -> start()
-            GamePhase.OVER, GamePhase.WON -> restart()
             GamePhase.PLAYING -> flap()
-            GamePhase.PAUSED -> return
+            // A finished flight takes no more input; starting the next one is the client's choice.
+            GamePhase.PAUSED, GamePhase.OVER, GamePhase.WON -> return
         }
         pressed = true
         pressTime = 0f

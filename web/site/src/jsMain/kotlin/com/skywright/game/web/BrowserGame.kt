@@ -87,6 +87,9 @@ private class BrowserGame(
     /** The fastest boss rush, in seconds. */
     private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
 
+    /** The `?god` play-testing aid, applied to every game the browser starts. */
+    private var godMode = false
+
     /** The one game on screen: the player's flight, the main menu's idle game, or a tutorial attempt. */
     private var game = newGame()
 
@@ -207,7 +210,10 @@ private class BrowserGame(
                 runAction()
             }
         }
-        if (params.has("god")) game.invincible = true
+        if (params.has("god")) {
+            godMode = true
+            game.invincible = true
+        }
     }
 
     private fun resize() {
@@ -327,8 +333,8 @@ private class BrowserGame(
         if (game.phase != GamePhase.PLAYING) resetClock()
         if (tutorial != null && game.phase == GamePhase.PAUSED) game.resume()
         pressStartedAt = timestamp
-        // A press on a finished flight starts the next run; set it up with the seed the browser picks.
-        if (game.phase == GamePhase.OVER || game.phase == GamePhase.WON) game.reset(seedFor(game.mode))
+        // A press on a finished flight starts the next run: a new game of the same mode.
+        if (game.phase == GamePhase.OVER || game.phase == GamePhase.WON) game = newGame(game.mode)
         game.beginPress()
         canvas.focus()
         drainEvents()
@@ -433,7 +439,13 @@ private class BrowserGame(
     }
 
     /** A new game of [mode], with the seed the browser flies it with. */
-    private fun newGame(mode: GameMode = GameMode.Endless()): GameCore = GameCore(mode, seedFor(mode))
+    private fun newGame(mode: GameMode = GameMode.Endless()): GameCore = GameCore(mode, seedFor(mode)).apply { invincible = godMode }
+
+    /** Starts a new run of the flight that just ended. */
+    private fun flyAgain() {
+        game = newGame(game.mode)
+        game.start()
+    }
 
     /**
      * Endless takes a fresh seed for every flight, so its walls vary. Levels, boss
@@ -446,11 +458,11 @@ private class BrowserGame(
         when (game.phase) {
             GamePhase.READY -> game.start()
             GamePhase.PAUSED -> game.resume()
-            GamePhase.OVER -> game.restart(seedFor(game.mode))
+            GamePhase.OVER -> flyAgain()
             GamePhase.WON -> {
                 val next = currentLevel?.next
                 if (next == null) {
-                    game.restart(seedFor(game.mode))
+                    flyAgain()
                 } else {
                     game = newGame(GameMode.Level(next))
                     game.start()

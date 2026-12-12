@@ -1,6 +1,7 @@
 package com.skywright.game
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
@@ -47,15 +48,6 @@ class GoldenFlightTest {
                     { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), 5) },
                 ),
                 Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, 19) }),
-                // A crash and a restart. Every run draws from its own seed, so a restart with the
-                // same seed replays exactly like a fresh flight, Endless included.
-                Flight(
-                    "level 1-3 restart",
-                    6_000,
-                    { GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))), 19) },
-                    ::crashAndRestart,
-                ),
-                Flight("endless restart", 6_000, { GameCore(seed = 19) }, ::crashAndRestart),
                 // The tutorial's three lesson layouts: open sky, a wall to aim at, and an opened wall.
                 Flight("practice open sky", 1_200, { GameCore(GameMode.Practice(emptyList()), 19) }),
                 Flight("practice aim", 1_200, { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f))), 19) }),
@@ -67,6 +59,13 @@ class GoldenFlightTest {
                 // The pilot only taps and makes short holds, so cover long glides and the glide boost separately.
                 Flight("endless long glides", 3_600, { GameCore(seed = 7) }, { it.invincible = true }, ::longGlides),
             )
+
+    /** Two games of the same mode and seed are two runs of the same flight: nothing else may change them. */
+    @Test fun theSameModeAndSeedPlayTheSameFlight() {
+        for (flight in flights.filter { it.name in listOf("endless", "level 3-5", "boss rush") }) {
+            assertEquals(fly(flight), fly(flight), flight.name)
+        }
+    }
 
     @Test fun everyModePlaysExactlyAsRecorded() {
         val actual = flights.associate { it.name to fly(it) }
@@ -118,11 +117,6 @@ class GoldenFlightTest {
             else -> if (beat > 120 && game.birdY > 380f && game.birdVy > 0f) game.flap()
         }
         return held
-    }
-
-    private fun crashAndRestart(game: GameCore) {
-        while (game.phase == GamePhase.PLAYING) game.update(1f / 60f)
-        game.restart()
     }
 
     /** Everything that decides how the flight plays out, as text. */
@@ -249,21 +243,6 @@ class GoldenFlightTest {
                 "endless enraged kestrel" to listOf("4b2fbdf4", "cc5a206f", "bc3aec08", "d9b001c0", "85b1aa50", "85b1aa50@3000:PLAYING"),
                 "endless enraged raven" to listOf("35778c3e", "7dae8d54", "88810bd1", "890dd625@2057:OVER"),
                 "boss rush" to listOf("e4762b64", "f3033366", "5bd9b1cf", "00a3531d", "0a6c70ef", "37690ff3", "e9ef9037@3781:WON"),
-                "level 1-3 restart" to listOf("583acf27", "ed80c6ea", "2e9b862b@1488:WON"),
-                "endless restart" to
-                    listOf(
-                        "305c7ee5",
-                        "24c04e98",
-                        "c2928258",
-                        "e75fe164",
-                        "ff820bcf",
-                        "aadc0d76",
-                        "9a3d630b",
-                        "1f416560",
-                        "b9da3a57",
-                        "43c2d004",
-                        "43c2d004@6000:PLAYING",
-                    ),
                 "endless long glides" to
                     listOf("bf82d3d2", "bcc58748", "b7f6327f", "96b3a07c", "8ca62e2b", "ffdc01c5", "ffdc01c5@3600:PLAYING"),
                 "practice open sky" to listOf("3f5f965e", "f1edc53f", "f1edc53f@1200:PLAYING"),
