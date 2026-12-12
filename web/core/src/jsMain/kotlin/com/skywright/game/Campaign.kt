@@ -77,7 +77,7 @@ object Campaign {
                         LevelWall(320f, 350f),
                         LevelWall(740f, 330f),
                     ),
-                    BossKind.GREY_OWL,
+                    CalmBoss.GREY_OWL,
                 ),
             ),
             chapter(
@@ -148,7 +148,7 @@ object Campaign {
                         LevelWall(940f, 300f, wind = -1),
                         LevelWall(1380f, 370f),
                     ),
-                    BossKind.KESTREL,
+                    EnrageableBoss.KESTREL,
                 ),
             ),
             chapter(
@@ -219,7 +219,7 @@ object Campaign {
                         LevelWall(740f, 320f, drift = 45f),
                         LevelWall(1160f, 370f, drift = 50f),
                     ),
-                    BossKind.NIGHT_RAVEN,
+                    EnrageableBoss.NIGHT_RAVEN,
                 ),
             ),
         )

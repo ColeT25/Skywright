@@ -31,27 +31,32 @@ class GoldenFlightTest {
     )
 
     private val flights =
-        Campaign.levels.map { level -> Flight("level ${level.code}", 6_000, { GameCore(Random(19), level = level) }) } +
+        Campaign.levels.map { level -> Flight("level ${level.code}", 6_000, { GameCore(GameMode.Level(level), Random(19)) }) } +
             listOf(
-                Flight("endless", 19_800, { GameCore(Random(19)) }),
-                Flight("endless sunrise 60", 6_000, { GameCore(Random(2), endlessStart = EndlessStart(sunrise = 60)) }),
-                Flight("endless owl", 3_000, { GameCore(Random(3), endlessStart = EndlessStart(boss = BossKind.GREY_OWL)) }),
+                Flight("endless", 19_800, { GameCore(random = Random(19)) }),
+                Flight("endless sunrise 60", 6_000, { GameCore(GameMode.Endless(sunrise = 60), Random(2)) }),
+                Flight("endless owl", 3_000, { GameCore(GameMode.Endless(opener = OpeningBoss.Calm(CalmBoss.GREY_OWL)), Random(3)) }),
                 Flight(
                     "endless enraged kestrel",
                     3_000,
-                    { GameCore(Random(4), endlessStart = EndlessStart(boss = BossKind.KESTREL, enraged = true)) },
+                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.KESTREL)), Random(4)) },
                 ),
                 Flight(
                     "endless enraged raven",
                     3_000,
-                    { GameCore(Random(5), endlessStart = EndlessStart(boss = BossKind.NIGHT_RAVEN, enraged = true)) },
+                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), Random(5)) },
                 ),
-                Flight("boss rush", 12_000, { GameCore(Random(19), bossRush = true) }),
+                Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, Random(19)) }),
                 // A crash and a restart, so a new run must start exactly like the first one.
-                Flight("level 1-3 restart", 6_000, { GameCore(Random(19), level = Campaign.level("1-3")) }, ::crashAndRestart),
-                Flight("endless restart", 6_000, { GameCore(Random(19)) }, ::crashAndRestart),
+                Flight(
+                    "level 1-3 restart",
+                    6_000,
+                    { GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))), Random(19)) },
+                    ::crashAndRestart,
+                ),
+                Flight("endless restart", 6_000, { GameCore(random = Random(19)) }, ::crashAndRestart),
                 // The pilot only taps and makes short holds, so cover long glides and the glide boost separately.
-                Flight("endless long glides", 3_600, { GameCore(Random(7)) }, { it.invincible = true }, ::longGlides),
+                Flight("endless long glides", 3_600, { GameCore(random = Random(7)) }, { it.invincible = true }, ::longGlides),
             )
 
     @Test fun everyModePlaysExactlyAsRecorded() {

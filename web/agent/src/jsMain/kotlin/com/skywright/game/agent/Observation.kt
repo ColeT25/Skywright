@@ -4,9 +4,10 @@ import com.skywright.game.BossFight
 import com.skywright.game.BossKind
 import com.skywright.game.BossMove
 import com.skywright.game.BossState
-import com.skywright.game.Campaign
 import com.skywright.game.GameCore
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
+import com.skywright.game.OpeningBoss
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -23,25 +24,25 @@ fun observe(
 ): String {
     val core = run.core
     val setup = run.setup
-    val level = Campaign.level(setup.flight)
+    val mode = core.mode
     val fields = linkedMapOf<String, Any?>()
     fields["flight"] =
-        when {
-            level != null -> "${level.code} ${level.title}"
-            core.bossRush -> "Boss rush"
-            else -> "Endless (seed ${setup.seed})"
+        when (mode) {
+            is GameMode.Level -> "${mode.level.code} ${mode.level.title}"
+            GameMode.BossRush -> "Boss rush"
+            is GameMode.Endless -> "Endless (seed ${setup.seed})"
         }
     fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
     fields["phase"] = outcome(core.phase)
     fields["timeMs"] = flightTimeMs(run)
     fields["events"] = core.events.map { it.name.lowercase() }
     fields["score"] =
-        when {
-            core.bossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
-            level != null -> "${core.score}/${level.wallCount} walls"
-            else -> "${core.score}"
+        when (mode) {
+            GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
+            is GameMode.Level -> "${core.score}/${mode.level.wallCount} walls"
+            is GameMode.Endless -> "${core.score}"
         }
-    if (level == null && !core.bossRush) fields["sunrise"] = percent(core.dawnProgress())
+    if (mode is GameMode.Endless) fields["sunrise"] = percent(core.dawnProgress())
     fields["moth"] =
         linkedMapOf(
             "x" to GameCore.BIRD_X,
@@ -134,11 +135,11 @@ internal fun summarize(
             "turnTicks" to setup.turnTicks,
             "turnMs" to (setup.turnTicks * 1000.0 / AgentRun.TICKS_PER_SECOND),
         )
-    setup.endlessStart?.let { start ->
+    setup.customStart?.let { start ->
         fields["sunrise"] = start.sunrise
-        start.boss?.let {
-            fields["boss"] = it.title
-            fields["enraged"] = start.enraged
+        start.opener?.let {
+            fields["boss"] = it.kind.title
+            fields["enraged"] = it is OpeningBoss.Enraged
         }
     }
     return toJson(fields, compact)

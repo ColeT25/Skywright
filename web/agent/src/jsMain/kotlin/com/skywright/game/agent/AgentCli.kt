@@ -1,8 +1,10 @@
 package com.skywright.game.agent
 
-import com.skywright.game.BossKind
-import com.skywright.game.EndlessStart
+import com.skywright.game.CalmBoss
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameEvent
+import com.skywright.game.GameMode
+import com.skywright.game.OpeningBoss
 
 /** Reads and writes session files; the Node entry point backs it with the file system. */
 interface SessionStore {
@@ -84,22 +86,21 @@ private fun newSetup(args: ParsedArgs): RunSetup {
     require(!(args.flags.contains("free") && turnMs != null)) { "Use either --free or --turn-ms, not both." }
     val seed = args.options["seed"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("The seed must be a whole number.") }
     val flight = args.positional[1].lowercase()
-    require(!args.hasStartOptions || flight == RunSetup.ENDLESS) { "Start options are only available with `new endless`." }
-    val endlessStart = if (args.hasStartOptions) parseEndlessStart(args) else null
-    return RunSetup(
-        flight = flight,
-        seed = seed ?: RunSetup.DEFAULT_SEED,
-        endlessStart = endlessStart,
-        turnTicks =
-            when {
-                args.flags.contains("free") -> 0
-                turnMs != null -> AgentRun.ticksFor(turnMs)
-                else -> RunSetup.DEFAULT_TURN_TICKS
-            },
-    )
+    require(!args.hasStartOptions || flight == FlightNames.ENDLESS) { "Start options are only available with `new endless`." }
+    val turnTicks =
+        when {
+            args.flags.contains("free") -> 0
+            turnMs != null -> AgentRun.ticksFor(turnMs)
+            else -> RunSetup.DEFAULT_TURN_TICKS
+        }
+    return if (args.hasStartOptions) {
+        RunSetup(parseEndlessStart(args), seed ?: RunSetup.DEFAULT_SEED, turnTicks)
+    } else {
+        RunSetup(flight, seed ?: RunSetup.DEFAULT_SEED, turnTicks)
+    }
 }
 
-private fun parseEndlessStart(args: ParsedArgs): EndlessStart {
+private fun parseEndlessStart(args: ParsedArgs): GameMode.Endless {
     val sunrise =
         args.options["sunrise"]?.let {
             it.toIntOrNull() ?: throw IllegalArgumentException("Sunrise must be a whole percentage from 0 to 100.")
@@ -107,12 +108,18 @@ private fun parseEndlessStart(args: ParsedArgs): EndlessStart {
     val boss =
         when (args.options["boss"]?.lowercase()) {
             null -> null
-            "owl" -> BossKind.GREY_OWL
-            "kestrel" -> BossKind.KESTREL
-            "raven" -> BossKind.NIGHT_RAVEN
+            "owl" -> CalmBoss.GREY_OWL
+            "kestrel" -> EnrageableBoss.KESTREL
+            "raven" -> EnrageableBoss.NIGHT_RAVEN
             else -> throw IllegalArgumentException("Choose --boss owl, kestrel, or raven.")
         }
-    return EndlessStart(sunrise ?: 0, boss, "enraged" in args.flags)
+    val opener =
+        when {
+            "enraged" !in args.flags -> boss?.let { OpeningBoss.Calm(it) }
+            boss is EnrageableBoss -> OpeningBoss.Enraged(boss)
+            else -> throw IllegalArgumentException("--enraged requires --boss kestrel or --boss raven.")
+        }
+    return GameMode.Endless(sunrise ?: 0, opener)
 }
 
 private fun save(
@@ -187,10 +194,10 @@ internal fun encodeSession(run: AgentRun): String =
         append(",\"flight\":${JSON.stringify(run.setup.flight)}")
         append(",\"seed\":${run.setup.seed}")
         append(",\"turnTicks\":${run.setup.turnTicks}")
-        run.setup.endlessStart?.let { start ->
+        run.setup.customStart?.let { start ->
             append(",\"sunrise\":${start.sunrise}")
-            start.boss?.let { append(",\"boss\":${JSON.stringify(it.name)}") }
-            append(",\"enraged\":${start.enraged}")
+            start.opener?.let { append(",\"boss\":${JSON.stringify(FlightNames.of(it.kind))}") }
+            append(",\"enraged\":${start.opener is OpeningBoss.Enraged}")
         }
         append(",\"tick\":${run.tick}")
         append(",\"commands\":${run.commandCount}")
@@ -200,6 +207,25 @@ internal fun encodeSession(run: AgentRun): String =
         append(run.inputs.joinToString(",", "[", "]") { "[${it.tick},${if (it.down) 1 else 0}]" })
         append("}\n")
     }
+
+/** The flight a session file names, with any Endless start options it records. */
+private fun sessionMode(
+    data: dynamic,
+    flight: String,
+): GameMode {
+    val mode = FlightNames.mode(flight) ?: throw IllegalArgumentException("The session file has an unknown flight.")
+    if (data.sunrise == null && data.boss == null && data.enraged == null) return mode
+    require(mode is GameMode.Endless) { "Start options are only available for Endless." }
+    val boss =
+        (data.boss as? String)?.let { FlightNames.boss(it) ?: throw IllegalArgumentException("The session file names an unknown boss.") }
+    val opener =
+        when {
+            data.enraged != true -> boss?.let { OpeningBoss.Calm(it) }
+            boss is EnrageableBoss -> OpeningBoss.Enraged(boss)
+            else -> throw IllegalArgumentException("The session file's opening boss can't be enraged.")
+        }
+    return GameMode.Endless(sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise), opener = opener)
+}
 
 internal fun decodeSession(text: String): AgentRun {
     val data: dynamic =
@@ -211,16 +237,7 @@ internal fun decodeSession(text: String): AgentRun {
     require(data != null && data.skywright == SESSION_FORMAT) { "The session file isn't a Skywright session." }
     val flight = data.flight as? String ?: throw IllegalArgumentException("The session file has no flight.")
     val inputs = data.inputs as? Array<dynamic> ?: throw IllegalArgumentException("The session file has no input log.")
-    val endlessStart =
-        if (data.sunrise != null || data.boss != null || data.enraged != null) {
-            EndlessStart(
-                sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise),
-                boss = (data.boss as? String)?.let(BossKind::valueOf),
-                enraged = data.enraged == true,
-            )
-        } else {
-            null
-        }
+    val mode = sessionMode(data, flight)
     val commandCount = if (data.commands == null) null else wholeNumber(data.commands)
     require(commandCount == null || commandCount >= 0) { "The session's command count is invalid." }
     val events =
@@ -234,7 +251,7 @@ internal fun decodeSession(text: String): AgentRun {
             }
         }
     return AgentRun.replay(
-        RunSetup(flight, wholeNumber(data.seed), wholeNumber(data.turnTicks), endlessStart),
+        RunSetup(mode, wholeNumber(data.seed), wholeNumber(data.turnTicks)),
         inputs.map { pair ->
             val entry = pair as? Array<dynamic> ?: throw IllegalArgumentException("The session's input log is corrupt.")
             require(entry.size == 2) { "The session's input log is corrupt." }

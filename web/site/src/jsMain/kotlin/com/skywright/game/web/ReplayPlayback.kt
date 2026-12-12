@@ -1,10 +1,13 @@
 package com.skywright.game.web
 
 import com.skywright.game.BossKind
+import com.skywright.game.CalmBoss
 import com.skywright.game.Campaign
-import com.skywright.game.EndlessStart
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
+import com.skywright.game.OpeningBoss
 import kotlin.random.Random
 
 private const val SESSION_FORMAT = 1
@@ -16,14 +19,12 @@ internal data class ReplayInput(
 )
 
 internal class ReplaySession(
-    private val flight: String,
+    private val mode: GameMode,
     private val seed: Int,
-    private val endlessStart: EndlessStart?,
     val endTick: Int,
     val inputs: List<ReplayInput>,
 ) {
-    fun start(): GameCore =
-        GameCore(Random(seed), level = Campaign.level(flight), bossRush = flight == "rush", endlessStart = endlessStart).apply { start() }
+    fun start(): GameCore = GameCore(mode, Random(seed)).apply { start() }
 }
 
 /** Reads the session format written by the agent CLI. */
@@ -37,21 +38,7 @@ internal fun parseReplay(text: String): ReplaySession {
     require(data != null && jsTypeOf(data.skywright) == "number" && data.skywright == SESSION_FORMAT) {
         "The session file isn't a supported Skywright session."
     }
-    val flight = data.flight as? String
-    require(flight != null && (flight == "endless" || flight == "rush" || Campaign.level(flight) != null)) {
-        "The session file has an unknown flight."
-    }
-    val endlessStart =
-        if (data.sunrise != null || data.boss != null || data.enraged != null) {
-            require(flight == "endless") { "Start options are only available for Endless." }
-            EndlessStart(
-                sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise),
-                boss = (data.boss as? String)?.let(BossKind::valueOf),
-                enraged = data.enraged == true,
-            )
-        } else {
-            null
-        }
+    val mode = sessionMode(data)
     val seed = wholeNumber(data.seed)
     require(wholeNumber(data.turnTicks) >= 0) { "The session's turn cost is invalid." }
     val endTick = wholeNumber(data.tick)
@@ -70,8 +57,42 @@ internal fun parseReplay(text: String): ReplaySession {
             holding = !holding
             ReplayInput(tick, holding)
         }
-    return ReplaySession(flight, seed, endlessStart, endTick, inputs)
+    return ReplaySession(mode, seed, endTick, inputs)
 }
+
+/** The mode a session file's flight name stands for: a level code, "endless", or "rush". */
+private fun flightMode(name: String): GameMode? =
+    when (name) {
+        "endless" -> GameMode.Endless()
+        "rush" -> GameMode.BossRush
+        else -> Campaign.level(name)?.let(GameMode::Level)
+    }
+
+/** The flight a session file names, with any Endless start options it records. */
+private fun sessionMode(data: dynamic): GameMode {
+    val mode = (data.flight as? String)?.let(::flightMode) ?: throw IllegalArgumentException("The session file has an unknown flight.")
+    if (data.sunrise == null && data.boss == null && data.enraged == null) return mode
+    require(mode is GameMode.Endless) { "Start options are only available for Endless." }
+    val boss =
+        (data.boss as? String)?.let { name ->
+            BossKind.entries.firstOrNull { sessionName(it) == name }
+                ?: throw IllegalArgumentException("The session file names an unknown boss.")
+        }
+    val opener =
+        when {
+            data.enraged != true -> boss?.let { OpeningBoss.Calm(it) }
+            boss is EnrageableBoss -> OpeningBoss.Enraged(boss)
+            else -> throw IllegalArgumentException("The session file's opening boss can't be enraged.")
+        }
+    return GameMode.Endless(sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise), opener = opener)
+}
+
+/** How session files, and the `?boss=` shortcut, name a boss: "GREY_OWL", "KESTREL", "NIGHT_RAVEN". */
+internal fun sessionName(kind: BossKind): String =
+    when (kind) {
+        is CalmBoss -> kind.name
+        is EnrageableBoss -> kind.name
+    }
 
 private fun wholeNumber(value: dynamic): Int {
     val number = value as? Number

@@ -90,27 +90,17 @@ data class WindGust(
     }
 }
 
-/** An optional Endless start shared by the CLI and browser replays. */
-data class EndlessStart(
-    val sunrise: Int = 0,
-    val boss: BossKind? = null,
-    val enraged: Boolean = false,
-) {
-    init {
-        require(sunrise in 0..100) { "Sunrise must be a whole percentage from 0 to 100." }
-        require(!enraged || (boss != null && boss.enrageAt > 0)) { "--enraged requires --boss kestrel or --boss raven." }
-    }
-}
-
-/** Fixed-step simulation driven by the browser game loop. */
+/** Fixed-step simulation of one [mode], driven by the browser game loop or the agent CLI. */
 class GameCore(
+    val mode: GameMode = GameMode.Endless(),
     private val random: Random = Random(19),
     private val dawnSeconds: Float = 300f,
-    val level: FlightLevel? = null,
-    /** Boss rush: every bird in order on one life, with no walls. */
-    val bossRush: Boolean = false,
-    private val endlessStart: EndlessStart? = null,
 ) {
+    // The mode-specific rules below still read these; they move into per-mode rules next.
+    private val level = (mode as? GameMode.Level)?.level
+    private val bossRush = mode == GameMode.BossRush
+    private val endless = mode as? GameMode.Endless
+
     companion object {
         const val WIDTH = 360f
         const val HEIGHT = 720f
@@ -147,8 +137,6 @@ class GameCore(
 
     init {
         require(dawnSeconds > 0f)
-        require(!bossRush || level == null)
-        require(endlessStart == null || (level == null && !bossRush)) { "Start options are only available for Endless." }
     }
 
     var phase = GamePhase.READY
@@ -247,7 +235,7 @@ class GameCore(
         birdY = 350f
         birdVy = 0f
         score = 0
-        elapsedSeconds = (endlessStart?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
+        elapsedSeconds = (endless?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
         distanceTravelled = 0f
         guideLife = 0f
         pressed = false
@@ -269,10 +257,10 @@ class GameCore(
             rushBreather = RUSH_OPENING
         } else if (level == null) {
             nextBossAt = elapsed + bossInterval()
-            val openingBoss = endlessStart?.boss
-            if (openingBoss != null) {
-                summonBoss(openingBoss)
-                if (endlessStart.enraged) boss?.provoke()
+            val opener = endless?.opener
+            if (opener != null) {
+                summonBoss(opener.kind)
+                if (opener is OpeningBoss.Enraged) boss?.provoke()
             } else if (elapsedSeconds > 0.0) {
                 // Use the regular generator at the chosen difficulty, without the tutorial walls.
                 spawnWalls()

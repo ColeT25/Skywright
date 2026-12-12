@@ -2,6 +2,7 @@ package com.skywright.game.web
 
 import com.skywright.game.BossKind
 import com.skywright.game.GameCore
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import kotlinx.browser.window
 import org.w3c.dom.HTMLButtonElement
@@ -74,12 +75,11 @@ internal class BrowserReplay(
                 GamePhase.WON -> "Won"
                 else -> "Flight in progress"
             }
-        val level = core.level
         val score =
-            when {
-                core.bossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
-                level != null -> "${core.score}/${level.wallCount} walls"
-                else -> "${core.score} walls"
+            when (val mode = core.mode) {
+                GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
+                is GameMode.Level -> "${core.score}/${mode.level.wallCount} walls"
+                is GameMode.Endless -> "${core.score} walls"
             }
         root.setAttribute("data-replay", "complete")
         root.setAttribute("data-phase", if (core.phase == GamePhase.PLAYING) "ready" else core.phase.name.lowercase())

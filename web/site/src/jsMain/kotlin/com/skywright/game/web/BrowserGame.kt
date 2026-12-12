@@ -2,10 +2,13 @@ package com.skywright.game.web
 
 import com.skywright.game.BossKind
 import com.skywright.game.Campaign
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.FlightLevel
 import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
+import com.skywright.game.OpeningBoss
 import com.skywright.game.ScreenLayout
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -84,6 +87,9 @@ private class BrowserGame(
     /** The fastest boss rush, in seconds. */
     private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
     private var game = GameCore().apply { best = savedBest }
+
+    /** The level being flown, for the parts of the flow that only levels have. */
+    private val currentLevel: FlightLevel? get() = (game.mode as? GameMode.Level)?.level
     private val chapterTitle = element<HTMLElement>("chapter-title")
     private val chapterPrev = element<HTMLButtonElement>("chapter-prev")
     private val chapterNext = element<HTMLButtonElement>("chapter-next")
@@ -194,15 +200,17 @@ private class BrowserGame(
             level != null -> startLevel(level)
             params.has("rush") -> startRush()
             params.has("boss") -> {
-                // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird.
+                // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird, and `&enraged` enrages it.
                 val name = params.get("boss").orEmpty().lowercase()
-                val kind = BossKind.entries.firstOrNull { name.isNotEmpty() && it.name.lowercase().contains(name) }
+                val kind =
+                    BossKind.entries.firstOrNull { name.isNotEmpty() && sessionName(it).lowercase().contains(name) }
+                        ?: BossKind.entries.first()
+                val opener = if (params.has("enraged") && kind is EnrageableBoss) OpeningBoss.Enraged(kind) else OpeningBoss.Calm(kind)
+                game = GameCore(GameMode.Endless(opener = opener)).apply { best = savedBest }
                 runAction()
-                if (kind == null) game.summonBoss() else game.summonBoss(kind)
             }
         }
         if (params.has("god")) game.invincible = true
-        if (params.has("enraged")) game.boss?.provoke()
     }
 
     private fun resize() {
@@ -374,13 +382,13 @@ private class BrowserGame(
     }
 
     private fun startRush() {
-        game = GameCore(bossRush = true)
+        game = GameCore(GameMode.BossRush)
         runAction()
     }
 
     private fun startLevel(level: FlightLevel) {
         levelPicker.hidden = true
-        game = GameCore(level = level)
+        game = GameCore(GameMode.Level(level))
         runAction()
     }
 
@@ -429,11 +437,11 @@ private class BrowserGame(
             GamePhase.PAUSED -> core.resume()
             GamePhase.OVER -> core.restart()
             GamePhase.WON -> {
-                val next = game.level?.next
+                val next = currentLevel?.next
                 if (next == null) {
                     core.restart()
                 } else {
-                    game = GameCore(level = next)
+                    game = GameCore(GameMode.Level(next))
                     game.start()
                 }
             }
@@ -463,18 +471,18 @@ private class BrowserGame(
             savedBest = game.best
             writeSetting("best", savedBest.toString())
         }
-        val next = game.level?.next
+        val next = currentLevel?.next
         if (next != null && next.index >= unlockedLevels && GameEvent.WIN in game.events) {
             unlockedLevels = next.index + 1
             writeSetting("levels-unlocked", unlockedLevels.toString())
         }
         if (GameEvent.WIN in game.events) {
-            if (game.level != null && game.level?.next == null && !rushUnlocked) {
+            if (currentLevel?.let { it.next == null } == true && !rushUnlocked) {
                 rushUnlocked = true
                 writeSetting("rush-unlocked", "true")
             }
             val best = rushBest
-            if (game.bossRush && (best == null || game.elapsed < best)) {
+            if (game.mode == GameMode.BossRush && (best == null || game.elapsed < best)) {
                 rushBest = game.elapsed
                 writeSetting("rush-best", game.elapsed.toString())
             }
@@ -541,7 +549,11 @@ private class BrowserGame(
                 action.textContent = "Resume"
                 details.textContent = "Press Esc to resume."
             }
-            GamePhase.OVER, GamePhase.WON -> if (game.bossRush) showRushResults(phase == GamePhase.WON) else showFlightResults(phase)
+            GamePhase.OVER, GamePhase.WON ->
+                when (game.mode) {
+                    GameMode.BossRush -> showRushResults(phase == GamePhase.WON)
+                    is GameMode.Level, is GameMode.Endless -> showFlightResults(phase)
+                }
             GamePhase.PLAYING -> Unit
         }
         if (previous != null) heading.focus()
@@ -564,7 +576,7 @@ private class BrowserGame(
 
     private fun showFlightResults(phase: GamePhase) {
         val won = phase == GamePhase.WON
-        val level = game.level
+        val level = currentLevel
         val campaignDone = won && level?.next == null
         eyebrow.textContent = if (won) "Flight complete" else "Run ended"
         heading.textContent =

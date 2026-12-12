@@ -5,7 +5,10 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossMove
 import com.skywright.game.BossShot
 import com.skywright.game.BossState
+import com.skywright.game.CalmBoss
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import com.skywright.game.ScreenLayout
 import com.skywright.game.Wall
@@ -94,7 +97,7 @@ internal class BrowserRenderer(
     }
 
     private fun skyProgress(core: GameCore): Float {
-        val level = core.level ?: return core.dawnProgress()
+        val level = (core.mode as? GameMode.Level)?.level ?: return core.dawnProgress()
         val milestones = level.wallCount + (level.boss?.health ?: 0)
         if (core.score < level.wallCount) return core.campaignWallProgress() / milestones
 
@@ -368,9 +371,9 @@ internal class BrowserRenderer(
         }
         val (body, wing) =
             when (boss.kind) {
-                BossKind.GREY_OWL -> rgb(168, 166, 186) to rgb(118, 118, 146)
-                BossKind.KESTREL -> rgb(214, 132, 86) to rgb(150, 86, 62)
-                BossKind.NIGHT_RAVEN -> rgb(48, 42, 78) to rgb(30, 27, 54)
+                CalmBoss.GREY_OWL -> rgb(168, 166, 186) to rgb(118, 118, 146)
+                EnrageableBoss.KESTREL -> rgb(214, 132, 86) to rgb(150, 86, 62)
+                EnrageableBoss.NIGHT_RAVEN -> rgb(48, 42, 78) to rgb(30, 27, 54)
             }
         val diving = boss.state == BossState.SWOOP
         val lift =
@@ -399,17 +402,17 @@ internal class BrowserRenderer(
         oval(-22f, -12f, 18f, 12f)
         circle(-19f, -5f, 11f)
         when (boss.kind) {
-            BossKind.GREY_OWL -> {
+            CalmBoss.GREY_OWL -> {
                 fill(cream, 120)
                 circle(-21f, -5f, 7.5f)
                 fill(body)
                 poly(-26f, -14f, -23f, -23f, -18f, -14f)
             }
-            BossKind.KESTREL -> {
+            EnrageableBoss.KESTREL -> {
                 fill(dark, 170)
                 poly(-22f, -2f, -20f, 9f, -17f, -1f)
             }
-            BossKind.NIGHT_RAVEN -> {
+            EnrageableBoss.NIGHT_RAVEN -> {
                 stroke(cream, 120, 1.5f)
                 oval(-22f, -12f, 18f, 12f)
             }
@@ -428,7 +431,7 @@ internal class BrowserRenderer(
         circle(-22f, -7f, 2.8f)
         fill(wing)
         bossWing(lift, 34f, sweep)
-        if (boss.kind == BossKind.NIGHT_RAVEN) {
+        if (boss.kind == EnrageableBoss.NIGHT_RAVEN) {
             stroke(if (furious) coral else cream, 110, 1.2f)
             bossWing(lift, 34f, sweep)
         }
@@ -573,27 +576,31 @@ internal class BrowserRenderer(
         core: GameCore,
         ambient: Float,
     ) {
-        val level = core.level
-        if (core.bossRush) {
-            val seconds = core.elapsed.toInt()
-            label("RUSH", 47f, 22f, 10f, coral, bodyFace)
-            label("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 47f, 43f, 17f, cream, titleFace)
-        } else if (level == null) {
-            val seconds = core.secondsToDawn()
-            val time = if (seconds == 0) "Sunrise" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-            label(if (seconds == 0) "ENDLESS" else "DAWN", 47f, 22f, 10f, cyan, bodyFace)
-            label(time, 47f, 43f, 17f, cream, titleFace)
-        } else {
-            label("LEVEL", 47f, 22f, 10f, cyan, bodyFace)
-            label(level.code, 47f, 43f, 17f, cream, titleFace)
+        val mode = core.mode
+        when (mode) {
+            GameMode.BossRush -> {
+                val seconds = core.elapsed.toInt()
+                label("RUSH", 47f, 22f, 10f, coral, bodyFace)
+                label("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 47f, 43f, 17f, cream, titleFace)
+            }
+            is GameMode.Endless -> {
+                val seconds = core.secondsToDawn()
+                val time = if (seconds == 0) "Sunrise" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                label(if (seconds == 0) "ENDLESS" else "DAWN", 47f, 22f, 10f, cyan, bodyFace)
+                label(time, 47f, 43f, 17f, cream, titleFace)
+            }
+            is GameMode.Level -> {
+                label("LEVEL", 47f, 22f, 10f, cyan, bodyFace)
+                label(mode.level.code, 47f, 43f, 17f, cream, titleFace)
+            }
         }
         val boss = core.boss
         if (boss == null) {
             val score =
-                when {
-                    core.bossRush -> "${core.bossesDefeated}/${BossKind.entries.size}"
-                    level == null -> "${core.score}"
-                    else -> "${core.score}/${level.wallCount}"
+                when (mode) {
+                    GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size}"
+                    is GameMode.Endless -> "${core.score}"
+                    is GameMode.Level -> "${core.score}/${mode.level.wallCount}"
                 }
             label(score, 180f, 35f, 29f, cream, titleFace)
         } else {

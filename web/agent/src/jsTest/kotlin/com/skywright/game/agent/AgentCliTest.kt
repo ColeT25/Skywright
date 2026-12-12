@@ -1,6 +1,6 @@
 package com.skywright.game.agent
 
-import com.skywright.game.BossKind
+import com.skywright.game.EnrageableBoss
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -301,7 +301,7 @@ class AgentCliTest {
     @Test fun volleyWarningsShowTheOpeningAndLanes() {
         val run = AgentRun(RunSetup("endless", turnTicks = 0))
         run.core.invincible = true
-        run.core.summonBoss(BossKind.NIGHT_RAVEN)
+        run.core.summonBoss(EnrageableBoss.NIGHT_RAVEN)
         var volley: dynamic = null
         while (volley == null && run.tick < 3600) {
             run.perform(Command.Wait(5))
