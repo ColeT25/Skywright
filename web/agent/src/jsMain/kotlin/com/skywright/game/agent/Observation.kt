@@ -42,7 +42,7 @@ fun observe(
             is GameMode.Level -> "${core.world.score}/${mode.level.wallCount} walls"
             is GameMode.Endless -> "${core.world.score}"
         }
-    if (mode is GameMode.Endless) fields["sunrise"] = percent(core.dawnProgress())
+    if (mode is GameMode.Endless) fields["sunrise"] = percent(core.progress())
     fields["moth"] =
         linkedMapOf(
             "x" to GameCore.BIRD_X,

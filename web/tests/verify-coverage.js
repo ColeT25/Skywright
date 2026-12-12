@@ -12,6 +12,7 @@ const coverage = JSON.parse(readFileSync(reportUrl, "utf8"));
 const gated = [
   "core/src/jsMain/kotlin/com/skywright/game/GameCore.kt",
   "core/src/jsMain/kotlin/com/skywright/game/BossFight.kt",
+  "core/src/jsMain/kotlin/com/skywright/game/ModeRules.kt",
   "site/src/jsMain/kotlin/com/skywright/game/ScreenLayout.kt",
   "agent/src/jsMain/kotlin/com/skywright/game/agent/AgentRun.kt",
   "agent/src/jsMain/kotlin/com/skywright/game/agent/AgentCli.kt",

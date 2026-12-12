@@ -645,7 +645,7 @@ private class BrowserGame(
             when {
                 campaignDone -> "Boss rush unlocked on the main menu."
                 level != null -> "${level.code} ${level.title}"
-                else -> "Sunrise ${(game.dawnProgress() * 100).toInt()}% · Best $savedBest$bosses"
+                else -> "Sunrise ${(game.progress() * 100).toInt()}% · Best $savedBest$bosses"
             }
     }
 

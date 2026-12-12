@@ -616,7 +616,7 @@ internal class BrowserRenderer(
         fill(cream, 45)
         roundRect(108f, 47f, 272f, 52f, 3f)
         fill(gold)
-        roundRect(108f, 47f, 108f + 164f * core.dawnProgress(), 52f, 3f)
+        roundRect(108f, 47f, 108f + 164f * core.progress(), 52f, 3f)
         if (core.world.phase == GamePhase.PLAYING) {
             val burstLabel =
                 when {
