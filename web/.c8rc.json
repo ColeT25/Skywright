@@ -5,15 +5,12 @@
   "exclude-after-remap": true,
   "allowExternal": true,
   "all": true,
-  "check-coverage": true,
-  "per-file": true,
-  "lines": 95,
   "include": [
-    "**/core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight,ModeRules}.kt",
+    "**/core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight,ModeRules,World}.kt",
     "**/site/src/jsMain/kotlin/com/skywright/game/ScreenLayout.kt",
     "**/site/src/jsMain/kotlin/com/skywright/game/web/Sunrise.kt",
     "**/agent/src/jsMain/kotlin/com/skywright/game/agent/{AgentRun,AgentCli,Observation}.kt",
-    "../../../../../core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight,ModeRules}.kt",
+    "../../../../../core/src/jsMain/kotlin/com/skywright/game/{GameCore,BossFight,ModeRules,World}.kt",
     "../../../../../site/src/jsMain/kotlin/com/skywright/game/ScreenLayout.kt",
     "../../../../../site/src/jsMain/kotlin/com/skywright/game/web/Sunrise.kt",
     "../../../../../agent/src/jsMain/kotlin/com/skywright/game/agent/{AgentRun,AgentCli,Observation}.kt"

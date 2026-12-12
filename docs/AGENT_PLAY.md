@@ -55,7 +55,6 @@ Evaluate a separate screen view for agents that reason better from a picture.
 
 ## Engineering follow-ups
 
-- **`AgentRun.kt` coverage is only just over the gate**, at 95.5% in CI. Its unhit lines are generated code for its `core` property, which every test runs. If it dips under 95%, the same kind of restructuring that fixed the help text should work.
-- **Local coverage on Windows reads about 3 points lower than CI.** The likely cause is the Node version: the machine has 24.14, CI pins 24.22.3. Running coverage under 24.22.3 locally would confirm it.
+- **Local coverage on Windows reads about 4 points lower than CI.** It is not the Node version: running under CI's 24.22.3 locally gives the same numbers as 24.14, so the gap comes from the operating system.
 - **CI rebuilds every module on every run.** A Gradle build cache in CI would let the module split skip unchanged modules there too, and would make runs less exposed to Maven Central rate limits (one run failed on an HTTP 429).
 - **A root `clean` fails on Windows** because a running daemon keeps files in `web/build` open. Cleaning each module works.
