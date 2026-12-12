@@ -582,6 +582,27 @@ class GameCoreTest {
         assertFalse(draft in game.gusts, "The draft is gone once it has faded")
     }
 
+    @Test fun practiceFliesExactlyTheGivenWallsAndNeverEnds() {
+        val layout = listOf(PracticeWall(260f, 350f, 246f, opened = true), PracticeWall(700f, 300f, 200f))
+        val game = GameCore(GameMode.Practice(layout, speed = 90f))
+        assertEquals(listOf(260f, 700f), game.walls.map { it.x })
+        assertEquals(listOf(350f, null), game.walls.map { it.gapCenter }, "Only the opened wall starts open")
+        assertEquals(listOf(246f, 200f), game.walls.map { it.openingHeight })
+        game.start()
+        game.summonBoss()
+        assertEquals(null, game.boss, "Practice has no birds")
+        // Hold the moth in the open doorway past the first wall, before the closed second one arrives.
+        repeat(300) {
+            if (game.birdY > 360f && game.birdVy > 0f) game.flap()
+            game.update(1f / 60f)
+        }
+        assertEquals(1, game.score)
+        assertEquals(GamePhase.PLAYING, game.phase, "Clearing a practice wall does not win")
+        assertEquals(90f, game.baseWallSpeed())
+        assertEquals(0f, game.dawnProgress(), "The sky stays at dusk")
+        assertTrue(game.walls.size <= layout.size && game.gusts.isEmpty(), "Nothing new is spawned")
+    }
+
     @Test fun summoningIsOnlyForEndless() {
         val game = GameCore(GameMode.Level(Campaign.levels.first()))
         game.summonBoss()

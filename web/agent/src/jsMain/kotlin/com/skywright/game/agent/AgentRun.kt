@@ -22,7 +22,7 @@ internal object FlightNames {
     const val ENDLESS = "endless"
     const val RUSH = "rush"
 
-    fun of(mode: GameMode): String =
+    fun of(mode: GameMode.Standard): String =
         when (mode) {
             is GameMode.Level -> mode.level.code
             is GameMode.Endless -> ENDLESS
@@ -30,7 +30,7 @@ internal object FlightNames {
         }
 
     /** The mode with this name, or null if there is none. Endless starts plain. */
-    fun mode(name: String): GameMode? =
+    fun mode(name: String): GameMode.Standard? =
         when (name) {
             ENDLESS -> GameMode.Endless()
             RUSH -> GameMode.BossRush
@@ -44,7 +44,8 @@ internal object FlightNames {
  * Free mode sets it to zero.
  */
 data class RunSetup(
-    val mode: GameMode,
+    /** Agents fly only the standard modes; practice and other optional modes are not offered. */
+    val mode: GameMode.Standard,
     val seed: Int = DEFAULT_SEED,
     val turnTicks: Int = DEFAULT_TURN_TICKS,
 ) {

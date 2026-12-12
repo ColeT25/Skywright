@@ -580,6 +580,7 @@ internal class BrowserRenderer(
                 label("LEVEL", 47f, 22f, 10f, cyan, bodyFace)
                 label(mode.level.code, 47f, 43f, 17f, cream, titleFace)
             }
+            is GameMode.Practice -> label("PRACTICE", 47f, 22f, 10f, cyan, bodyFace)
         }
         val boss = core.boss
         if (boss == null) {
@@ -588,6 +589,7 @@ internal class BrowserRenderer(
                     GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size}"
                     is GameMode.Endless -> "${core.score}"
                     is GameMode.Level -> "${core.score}/${mode.level.wallCount}"
+                    is GameMode.Practice -> "${core.score}"
                 }
             label(score, 180f, 35f, 29f, cream, titleFace)
         } else {

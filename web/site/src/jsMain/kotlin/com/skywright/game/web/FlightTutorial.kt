@@ -1,7 +1,9 @@
 package com.skywright.game.web
 
 import com.skywright.game.GameCore
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
+import com.skywright.game.PracticeWall
 
 internal enum class TutorialCue(
     val heading: String,
@@ -21,14 +23,12 @@ internal enum class TutorialCue(
 internal class FlightTutorial {
     private enum class Lesson { FLAP, AIM, CLEAR, COMPLETE }
 
-    val core = GameCore()
+    /** The current attempt. Each attempt is a fresh practice flight laid out for its lesson. */
+    var core = GameCore(practiceFor(Lesson.FLAP))
+        private set
     private var lesson = Lesson.FLAP
     private var retry = false
     private var nextLessonAt: Float? = null
-
-    init {
-        resetAttempt()
-    }
 
     val cue: TutorialCue
         get() =
@@ -84,17 +84,19 @@ internal class FlightTutorial {
 
     private fun resetAttempt() {
         nextLessonAt = null
-        core.reset()
-        if (lesson == Lesson.FLAP) {
-            core.walls.removeAt(0)
-        } else {
-            val wall = core.walls.first()
-            core.walls[0] =
-                wall.copy(
-                    x = 260f,
-                    openingHeight = 246f,
-                    gapCenter = if (lesson == Lesson.CLEAR) wall.weakCenter else null,
-                )
-        }
+        core = GameCore(practiceFor(lesson))
+    }
+
+    private companion object {
+        /** The wall the aiming lessons use: close by, with a wide doorway behind its band. */
+        val LESSON_WALL = PracticeWall(x = 260f, center = 350f, openingHeight = 246f)
+
+        /** Open sky to learn the flap; one wall to aim at; then the same wall already open to fly through. */
+        fun practiceFor(lesson: Lesson): GameMode.Practice =
+            when (lesson) {
+                Lesson.FLAP -> GameMode.Practice(emptyList())
+                Lesson.AIM, Lesson.COMPLETE -> GameMode.Practice(listOf(LESSON_WALL))
+                Lesson.CLEAR -> GameMode.Practice(listOf(LESSON_WALL.copy(opened = true)))
+            }
     }
 }

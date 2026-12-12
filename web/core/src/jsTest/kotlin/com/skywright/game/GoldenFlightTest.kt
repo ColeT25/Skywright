@@ -57,6 +57,14 @@ class GoldenFlightTest {
                     ::crashAndRestart,
                 ),
                 Flight("endless restart", 6_000, { GameCore(random = Random(19)) }, ::crashAndRestart),
+                // The tutorial's three lesson layouts: open sky, a wall to aim at, and an opened wall.
+                Flight("practice open sky", 1_200, { GameCore(GameMode.Practice(emptyList()), Random(19)) }),
+                Flight("practice aim", 1_200, { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f))), Random(19)) }),
+                Flight(
+                    "practice clear",
+                    1_200,
+                    { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f, opened = true))), Random(19)) },
+                ),
                 // The pilot only taps and makes short holds, so cover long glides and the glide boost separately.
                 Flight("endless long glides", 3_600, { GameCore(random = Random(7)) }, { it.invincible = true }, ::longGlides),
             )
@@ -259,6 +267,9 @@ class GoldenFlightTest {
                     ),
                 "endless long glides" to
                     listOf("bf82d3d2", "bcc58748", "b7f6327f", "96b3a07c", "8ca62e2b", "ffdc01c5", "ffdc01c5@3600:PLAYING"),
+                "practice open sky" to listOf("3f5f965e", "f1edc53f", "f1edc53f@1200:PLAYING"),
+                "practice aim" to listOf("824cd296", "9888e52e", "9888e52e@1200:PLAYING"),
+                "practice clear" to listOf("e552ae95", "33d06752", "33d06752@1200:PLAYING"),
             )
     }
 }

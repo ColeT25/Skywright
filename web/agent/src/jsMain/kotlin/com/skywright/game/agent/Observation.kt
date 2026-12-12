@@ -24,7 +24,7 @@ fun observe(
 ): String {
     val core = run.core
     val setup = run.setup
-    val mode = core.mode
+    val mode = setup.mode
     val fields = linkedMapOf<String, Any?>()
     fields["flight"] =
         when (mode) {

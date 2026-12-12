@@ -100,6 +100,7 @@ class GameCore(
     private val level = (mode as? GameMode.Level)?.level
     private val bossRush = mode == GameMode.BossRush
     private val endless = mode as? GameMode.Endless
+    private val practice = mode as? GameMode.Practice
 
     companion object {
         const val WIDTH = 360f
@@ -210,6 +211,8 @@ class GameCore(
             val partial = boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
             return (bossesDefeated + partial) / BossKind.entries.size
         }
+        // Practice stays at dusk: it has no sunrise and nothing to clear.
+        if (practice != null) return 0f
         val level = level ?: return (elapsed / dawnSeconds).coerceIn(0f, 1f)
         val bossHealth = level.boss?.health ?: 0
         val bossDamage = if (bossesDefeated > 0) bossHealth else boss?.damage ?: 0
@@ -231,7 +234,8 @@ class GameCore(
     fun driftChance(): Float = if (elapsed < 60f) 0f else 0.12f + 0.23f * dawnProgress()
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
-    fun baseWallSpeed(): Float = (level?.speed ?: (110f + 100f * dawnProgress())) * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
+    fun baseWallSpeed(): Float =
+        (level?.speed ?: practice?.speed ?: (110f + 100f * dawnProgress())) * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
 
     fun wallSpeed(): Float = baseWallSpeed() + glideBoost
 
@@ -262,6 +266,17 @@ class GameCore(
         bossPending = false
         if (bossRush) {
             rushBreather = RUSH_OPENING
+        } else if (practice != null) {
+            practice.walls.forEach { wall ->
+                walls +=
+                    Wall(
+                        nextWallId++,
+                        wall.x,
+                        gapCenter = if (wall.opened) wall.center else null,
+                        baseCenter = wall.center,
+                        openingHeight = wall.openingHeight,
+                    )
+            }
         } else if (level == null) {
             nextBossAt = elapsed + bossInterval()
             val opener = endless?.opener
@@ -304,7 +319,7 @@ class GameCore(
 
     /** Endless only: clears the sky and brings a boss in right away. */
     fun summonBoss(kind: BossKind = nextBossKind()) {
-        if (level != null || bossRush || boss != null) return
+        if (endless == null || boss != null) return
         walls.clear()
         gusts.clear()
         pulses.clear()
@@ -539,7 +554,7 @@ class GameCore(
             if (bossRush) {
                 score = bossesDefeated
                 rushBreather = RUSH_BREATHER
-            } else if (level == null) {
+            } else if (endless != null) {
                 score += BOSS_BONUS
                 nextBossAt = elapsed + bossInterval()
             }
@@ -571,6 +586,8 @@ class GameCore(
             }
             return
         }
+        // Practice lays out its walls once and never spawns or wins.
+        if (practice != null) return
         if (boss != null) return
         if (!bossPending && elapsed >= nextBossAt) bossPending = true
         if (bossPending) {
