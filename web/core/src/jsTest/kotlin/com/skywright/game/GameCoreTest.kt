@@ -58,13 +58,13 @@ class GameCoreTest {
         game.start()
         repeat(24) { game.update(1f / 60f) }
         assertTrue(game.birdVy > 0f)
-        game.events.clear()
+        game.takeEvents()
         game.beginPress()
         game.endPress(0.1f)
         assertTrue(game.pulses.isEmpty())
         assertEquals(0f, game.shotCooldown, 0.001f)
         assertEquals(GameCore.FLAP_SPEED, game.birdVy)
-        assertEquals(listOf(GameEvent.FLAP), game.events)
+        assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
     }
 
     @Test fun releaseFiresAtCurrentHeightButOpensAtTargetCenter() {
@@ -78,7 +78,7 @@ class GameCoreTest {
         assertFalse(game.gliding)
         assertEquals(sampled, game.pulses.single().y, 0.01f)
         assertTrue(game.shotCooldown > 0f)
-        assertTrue(GameEvent.FIRE in game.events)
+        assertTrue(GameEvent.FIRE in game.takeEvents())
         repeat(25) { game.update(1f / 60f) }
         assertEquals(game.walls.first().weakCenter, game.walls.first().gapCenter!!, 0.01f)
         assertNotEquals(sampled, game.walls.first().gapCenter!!)
@@ -101,7 +101,7 @@ class GameCoreTest {
         repeat(12) { game.update(1f / 60f) }
         game.endPress(0.2f)
         repeat(25) { game.update(1f / 60f) }
-        assertTrue(GameEvent.OPEN in game.events)
+        assertTrue(GameEvent.OPEN in game.takeEvents())
         assertTrue(game.sparks.isNotEmpty())
         assertEquals(0, draws)
     }
@@ -250,7 +250,7 @@ class GameCoreTest {
         game.endPress(0.2f)
         repeat(25) { game.update(1f / 60f) }
         assertEquals(null, game.walls.first().gapCenter)
-        assertTrue(GameEvent.MISS in game.events)
+        assertTrue(GameEvent.MISS in game.takeEvents())
         assertFalse(game.walls.first().pulsePending)
         game.beginPress()
         game.endPress(0.2f)
@@ -302,7 +302,7 @@ class GameCoreTest {
         assertEquals(0f, game.elapsed)
         assertEquals(listOf(340f, 740f, 1140f), game.walls.map { it.x })
         assertTrue(game.walls.all { it.gapCenter == null && !it.scored })
-        assertEquals(listOf(GameEvent.FLAP), game.events)
+        assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
     }
 
     @Test fun solidWallKillsAndPauseFreezesSimulation() {
@@ -317,7 +317,7 @@ class GameCoreTest {
         game.walls += Wall(99, 105f)
         game.update(1f / 60f)
         assertEquals(GamePhase.OVER, game.phase)
-        assertTrue(GameEvent.HIT in game.events)
+        assertTrue(GameEvent.HIT in game.takeEvents())
     }
 
     @Test fun aimingAtVisibleWeakBandsCanClearSeveralWalls() {
@@ -347,7 +347,7 @@ class GameCoreTest {
         assertEquals(1f, game.dawnProgress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
-        assertFalse(GameEvent.WIN in game.events)
+        assertFalse(GameEvent.WIN in game.takeEvents())
     }
 
     @Test fun aGuidedRouteKeepsScoringPastTheFiveMinuteSunriseOnMostSeeds() {
@@ -447,10 +447,11 @@ class GameCoreTest {
         game.beginPress()
         game.endPress(GameCore.HOLD_SECONDS)
         assertEquals(GameCore.BOSS_TARGET, game.pulses.single().targetId)
-        game.events.clear()
+        game.takeEvents()
         repeat(40) { game.update(1f / 60f) }
         assertTrue(game.pulses.isEmpty())
-        assertTrue(GameEvent.MISS in game.events || GameEvent.BOSS_HIT in game.events)
+        val events = game.takeEvents()
+        assertTrue(GameEvent.MISS in events || GameEvent.BOSS_HIT in events)
     }
 
     @Test fun stayingInTheDiveLaneEndsTheRun() {
@@ -465,7 +466,7 @@ class GameCoreTest {
         }
         assertEquals(GamePhase.OVER, game.phase)
         assertEquals(BossState.SWOOP, game.boss?.state)
-        assertTrue(GameEvent.HIT in game.events)
+        assertTrue(GameEvent.HIT in game.takeEvents())
     }
 
     @Test fun simulationRecordsDescribeThemselvesForTestFailures() {
@@ -529,7 +530,7 @@ class GameCoreTest {
         assertEquals(3, game.score)
         assertEquals(1f, game.dawnProgress())
         assertTrue(game.walls.isEmpty())
-        assertEquals(1, game.events.count { it == GameEvent.WIN })
+        assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
         return null
     }
 
@@ -646,7 +647,7 @@ class GameCoreTest {
         }
         if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
         assertEquals(level.wallCount, game.score)
-        assertEquals(1, game.events.count { it == GameEvent.WIN })
+        assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
         assertEquals(1f, game.dawnProgress(), 0.001f)
         if (level.boss == null) {
             assertEquals(null, bossArrivedAtScore)

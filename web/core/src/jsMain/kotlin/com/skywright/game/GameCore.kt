@@ -183,7 +183,9 @@ class GameCore(
     val gusts = mutableListOf<WindGust>()
     val pulses = mutableListOf<Pulse>()
     val sparks = mutableListOf<Spark>()
-    val events = mutableListOf<GameEvent>()
+
+    /** What has happened since a client last took events; only the core and its boss add to it. */
+    private val events = mutableListOf<GameEvent>()
     private var nextWallId = 0
     private var lastGapHadGust = false
 
@@ -196,6 +198,12 @@ class GameCore(
     init {
         reset()
     }
+
+    /**
+     * Everything that has happened since the last call, oldest first, for the
+     * client to react to. Taking them empties the record, so one client reads them.
+     */
+    fun takeEvents(): List<GameEvent> = events.toList().also { events.clear() }
 
     fun dawnProgress(): Float {
         if (bossRush) {
@@ -308,7 +316,7 @@ class GameCore(
 
     private fun spawnBoss(kind: BossKind = nextBossKind()) {
         bossPending = false
-        boss = BossFight(kind)
+        boss = BossFight(kind, events::add)
     }
 
     fun start() {
@@ -451,7 +459,7 @@ class GameCore(
         boss?.let { foe ->
             if (foe.enraged) gusts.forEach { it.dispersing = true }
             val draft = wind.compareTo(0f)
-            foe.update(dt, birdY, events, draft)
+            foe.update(dt, birdY, draft)
             if (foe.windRequested) {
                 foe.windRequested = false
                 gusts += WindGust(WIDTH + 20f, GUST_WIDTH, if (random.nextBoolean()) -1 else 1, nextWallId)
@@ -465,7 +473,7 @@ class GameCore(
             if (pulse.targetId == BOSS_TARGET) {
                 val foe = boss
                 if (foe != null && pulse.x < foe.x - foe.radius) continue
-                if (foe?.strike(pulse.y, events) == true) {
+                if (foe?.strike(pulse.y) == true) {
                     burst(foe.x, pulse.y)
                 } else {
                     burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
@@ -554,7 +562,7 @@ class GameCore(
             if (score == level.wallCount && boss == null) {
                 val kind = level.boss
                 if (kind != null && bossesDefeated == 0) {
-                    boss = BossFight(kind)
+                    boss = BossFight(kind, events::add)
                 } else {
                     cancelPress()
                     phase = GamePhase.WON
