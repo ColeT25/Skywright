@@ -86,6 +86,27 @@ class GameCoreTest {
         assertNotEquals(sampled, game.birdY)
     }
 
+    @Test fun burstSparksLeaveTheGameplayRandomStreamUntouched() {
+        var draws = 0
+        val counting =
+            object : Random() {
+                override fun nextBits(bitCount: Int): Int {
+                    draws++
+                    return 0
+                }
+            }
+        // Level walls are authored, so opening one should be the only source of randomness.
+        val game = GameCore(random = counting, level = Campaign.level("1-1"))
+        game.start()
+        game.beginPress()
+        repeat(12) { game.update(1f / 60f) }
+        game.endPress(0.2f)
+        repeat(25) { game.update(1f / 60f) }
+        assertTrue(GameEvent.OPEN in game.events)
+        assertTrue(game.sparks.isNotEmpty())
+        assertEquals(0, draws)
+    }
+
     @Test fun aWallAcceptsOnlyOnePulseAndAnotherHoldCannotShootWhileTheFirstIsInFlight() {
         val game = GameCore()
         game.start()
@@ -308,7 +329,7 @@ class GameCoreTest {
         var failureState = ""
         var heldFrames = 0
         repeat(600) { frame ->
-            heldFrames = guide(game, frame, heldFrames)
+            heldFrames = TestPilot.guide(game, frame, heldFrames)
             game.update(1f / 60f)
             if (game.phase == GamePhase.OVER && failureState.isEmpty()) {
                 val wall = game.walls.firstOrNull { it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS }
@@ -332,10 +353,15 @@ class GameCoreTest {
         assertFalse(GameEvent.WIN in game.events)
     }
 
-    @Test fun aGuidedRouteCanKeepScoringPastTheFiveMinuteSunrise() {
-        val game = GameCore()
+    @Test fun aGuidedRouteKeepsScoringPastTheFiveMinuteSunriseOnMostSeeds() {
+        assertMostSeedsClear("Endless", atLeast = 17) { seed -> guidedEndlessFlight(seed) }
+    }
+
+    /** Flies 5.5 minutes of Endless, checking its rules throughout. Returns why the flight failed, or null. */
+    private fun guidedEndlessFlight(seed: Int): String? {
+        val game = GameCore(Random(seed))
         game.start()
-        var failureState = ""
+        var failureState: String? = null
         var heldFrames = 0
         var sunriseScore: Int? = null
         val encounteredGusts = mutableSetOf<Int>()
@@ -344,7 +370,7 @@ class GameCoreTest {
         var bossStartedAt = 0f
         repeat(19_800) { frame ->
             if (game.phase == GamePhase.PLAYING) {
-                heldFrames = guide(game, frame, heldFrames)
+                heldFrames = TestPilot.guide(game, frame, heldFrames)
                 val hadBoss = game.boss != null
                 val scoreBefore = game.score
                 game.update(1f / 60f)
@@ -369,7 +395,7 @@ class GameCoreTest {
                 }
             }
         }
-        assertEquals(GamePhase.PLAYING, game.phase, failureState)
+        if (failureState != null) return failureState
         assertTrue(game.score > checkNotNull(sunriseScore))
         assertTrue(encounteredGusts.isNotEmpty(), "The route must exercise wind, not just ordinary walls")
         assertEquals(0.16f, game.gustChance(), 0.001f)
@@ -377,6 +403,30 @@ class GameCoreTest {
         // Walls already in flight clear out before the boss arrives, which takes a few seconds.
         assertTrue(checkNotNull(firstBossAt) in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL + 10f, "$firstBossAt")
         assertTrue(game.bossesDefeated >= 1)
+        return null
+    }
+
+    /**
+     * The test pilot is a capable player, not a perfect one, so long flights are
+     * judged across [SEEDS]. A rule broken on any seed fails at once; a flight the
+     * pilot loses only counts against [atLeast]. This keeps the tests from hanging on
+     * one lucky random sequence while still catching a flight that gets harder.
+     */
+    private fun assertMostSeedsClear(
+        flight: String,
+        atLeast: Int,
+        fly: (seed: Int) -> String?,
+    ) {
+        val failures = SEEDS.mapNotNull { seed -> fly(seed)?.let { "seed $seed: $it" } }
+        assertTrue(
+            SEEDS.count() - failures.size >= atLeast,
+            "$flight: the pilot cleared ${SEEDS.count() - failures.size} of ${SEEDS.count()} seeds, " +
+                "expected at least $atLeast.\n${failures.joinToString("\n")}",
+        )
+    }
+
+    private companion object {
+        val SEEDS = 1..20
     }
 
     @Test fun releasingWithOnlyABossInViewFiresAtIt() {
@@ -447,18 +497,23 @@ class GameCoreTest {
     }
 
     @Test fun bossRushFightsEveryBirdInOrderAgainstTheClock() {
-        val game = GameCore(bossRush = true)
+        assertMostSeedsClear("Boss rush", atLeast = 17) { seed -> guidedBossRush(seed) }
+    }
+
+    /** Flies a boss rush, checking its rules throughout. Returns why the flight failed, or null. */
+    private fun guidedBossRush(seed: Int): String? {
+        val game = GameCore(Random(seed), bossRush = true)
         assertTrue(game.walls.isEmpty())
         game.start()
         game.summonBoss()
         assertEquals(null, game.boss, "Boss rush brings its own birds")
         var heldFrames = 0
         val order = mutableListOf<BossKind>()
-        var failureState = ""
+        var failureState: String? = null
         val trace = ArrayDeque<String>()
         repeat(12_000) { frame ->
             if (game.phase == GamePhase.PLAYING) {
-                heldFrames = guide(game, frame, heldFrames)
+                heldFrames = TestPilot.guide(game, frame, heldFrames)
                 val before = game.elapsed
                 game.update(1f / 60f)
                 trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/${game.activeGust()?.direction}")
@@ -473,12 +528,13 @@ class GameCoreTest {
                 }
             }
         }
-        assertEquals(GamePhase.WON, game.phase, failureState)
+        if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
         assertEquals(BossKind.entries.toList(), order.toList())
         assertEquals(3, game.score)
         assertEquals(1f, game.dawnProgress())
         assertTrue(game.walls.isEmpty())
         assertEquals(1, game.events.count { it == GameEvent.WIN })
+        return null
     }
 
     @Test fun bossRushCannotBeALevel() {
@@ -558,42 +614,52 @@ class GameCoreTest {
     }
 
     @Test fun everyLevelCanBeClearedThroughItsFinalWall() {
+        // Only the Night Raven's drafts depend on the seed, so the other levels clear every seed or none.
         for (level in Campaign.levels) {
-            val game = GameCore(level = level)
-            game.start()
-            var heldFrames = 0
-            var failureState = level.title
-            var bossArrivedAtScore: Int? = null
-            val trace = ArrayDeque<String>()
-            repeat(6_000) { frame ->
-                if (game.phase == GamePhase.PLAYING) {
-                    heldFrames = guide(game, frame, heldFrames)
-                    game.update(1f / 60f)
-                    trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/$heldFrames")
-                    if (trace.size > 70) trace.removeFirst()
-                    if (bossArrivedAtScore == null && game.boss != null) bossArrivedAtScore = game.score
-                    if (game.phase == GamePhase.OVER) {
-                        failureState =
-                            "$level frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()} " +
-                            "vy=${game.birdVy} gliding=${game.gliding} held=$heldFrames " +
-                            "boss=${game.boss?.state}@${game.boss?.y} t=${game.boss?.stateTime} lane=${game.boss?.targetY} " +
-                            "enraged=${game.boss?.enraged} shots=${game.boss?.shots?.map { "${it.x},${it.y}" }} trace=$trace"
-                    }
+            assertMostSeedsClear(level.toString(), atLeast = 15) { seed -> guidedLevel(level, seed) }
+        }
+    }
+
+    /** Flies [level], checking its rules on a win. Returns why the flight failed, or null. */
+    private fun guidedLevel(
+        level: FlightLevel,
+        seed: Int,
+    ): String? {
+        val game = GameCore(Random(seed), level = level)
+        game.start()
+        var heldFrames = 0
+        var failureState: String? = null
+        var bossArrivedAtScore: Int? = null
+        val trace = ArrayDeque<String>()
+        repeat(6_000) { frame ->
+            if (game.phase == GamePhase.PLAYING) {
+                heldFrames = TestPilot.guide(game, frame, heldFrames)
+                game.update(1f / 60f)
+                trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/$heldFrames")
+                if (trace.size > 70) trace.removeFirst()
+                if (bossArrivedAtScore == null && game.boss != null) bossArrivedAtScore = game.score
+                if (game.phase == GamePhase.OVER) {
+                    failureState =
+                        "$level frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()} " +
+                        "vy=${game.birdVy} gliding=${game.gliding} held=$heldFrames " +
+                        "boss=${game.boss?.state}@${game.boss?.y} t=${game.boss?.stateTime} lane=${game.boss?.targetY} " +
+                        "enraged=${game.boss?.enraged} shots=${game.boss?.shots?.map { "${it.x},${it.y}" }} trace=$trace"
                 }
             }
-            assertEquals(GamePhase.WON, game.phase, failureState)
-            assertEquals(level.wallCount, game.score)
-            assertEquals(0, game.best)
-            assertEquals(1, game.events.count { it == GameEvent.WIN })
-            assertEquals(1f, game.dawnProgress(), 0.001f)
-            if (level.boss == null) {
-                assertEquals(null, bossArrivedAtScore)
-            } else {
-                assertEquals(level.wallCount, bossArrivedAtScore, "$level boss waits for the last wall")
-                assertEquals(1, game.bossesDefeated)
-                assertEquals(null, game.boss)
-            }
         }
+        if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
+        assertEquals(level.wallCount, game.score)
+        assertEquals(0, game.best)
+        assertEquals(1, game.events.count { it == GameEvent.WIN })
+        assertEquals(1f, game.dawnProgress(), 0.001f)
+        if (level.boss == null) {
+            assertEquals(null, bossArrivedAtScore)
+        } else {
+            assertEquals(level.wallCount, bossArrivedAtScore, "$level boss waits for the last wall")
+            assertEquals(1, game.bossesDefeated)
+            assertEquals(null, game.boss)
+        }
+        return null
     }
 
     @Test fun retryRestoresTheAuthoredWallsAndBothWindDirections() {
@@ -647,105 +713,5 @@ class GameCoreTest {
         val before = game.birdY
         game.update(step)
         return (game.birdY - before) / step - game.birdVy
-    }
-
-    /** A simple one-thumb controller: quick flaps for height, a real 0.2 s hold to aim. */
-    private fun guide(
-        game: GameCore,
-        frame: Int,
-        heldFrames: Int,
-    ): Int {
-        if (heldFrames > 0) {
-            if (heldFrames >= 12) {
-                game.endPress(heldFrames / 60f)
-                return 0
-            }
-            return heldFrames + 1
-        }
-        val wall =
-            game.walls.firstOrNull {
-                it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH
-            }
-        val boss = game.boss
-        if (wall == null && boss != null && !boss.defeated) return fightBoss(game, boss, frame)
-        val target = game.targetWall()
-        // Lead drifting bands: the hold takes 0.2 s and the burst still has to travel.
-        val lead = target?.let { 0.2f + (it.x - GameCore.BIRD_X) / GameCore.PULSE_SPEED } ?: 0f
-        val aimCenter = target?.weakCenterIn(lead)
-        val desiredY = wall?.gapCenter ?: wall?.weakCenterIn(lead)?.plus(35f) ?: 350f
-        if (target != null && aimCenter != null && game.canFire() &&
-            game.birdY in (aimCenter + 20f)..(aimCenter + 70f)
-        ) {
-            game.beginPress()
-            return 1
-        }
-        if (frame > 0 && game.birdY > desiredY + 8f && game.birdVy > 0f) game.flap()
-        return 0
-    }
-
-    /** The middle of the widest space between blasts already in flight. */
-    private fun openingIn(heights: List<Float>): Float {
-        val edges = listOf(GameCore.TOP) + heights.sorted() + listOf(GameCore.BOTTOM)
-        val (above, below) = edges.zipWithNext().maxBy { (a, b) -> b - a }
-        return (above + below) / 2f
-    }
-
-    /** Dodges dives and blasts, flies to volley openings, and otherwise lines up a burst. */
-    private fun fightBoss(
-        game: GameCore,
-        boss: BossFight,
-        frame: Int,
-    ): Int {
-        val incoming = boss.shots.filter { it.x + it.radius > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
-        // Give blasts in flight a wide berth rather than steering back toward the bird.
-        val danger =
-            incoming
-                .minByOrNull { abs(it.heightAt(GameCore.BIRD_X) - game.birdY) }
-                ?.takeIf { abs(it.heightAt(GameCore.BIRD_X) - game.birdY) < it.radius + GameCore.BIRD_RADIUS + 70f }
-        if (danger != null && incoming.size <= 2) {
-            // Dodge a single blast by committing to one side: drop below it, or climb above it.
-            val crossing = danger.heightAt(GameCore.BIRD_X)
-            val goDown = game.birdY >= crossing && crossing < GameCore.BOTTOM - 120f
-            if (!goDown && game.birdY > crossing - 60f && game.birdVy > -60f) game.flap()
-            return 0
-        }
-        val desiredY =
-            when {
-                incoming.size > 2 -> openingIn(incoming.map { it.heightAt(GameCore.BIRD_X) })
-                boss.charging == BossMove.VOLLEY -> boss.volleyGap
-                boss.state == BossState.TELEGRAPH || boss.state == BossState.SWOOP -> {
-                    // Leave the lane in the direction a draft is already pushing, if there is room.
-                    val push = game.activeGust()?.direction ?: 0
-                    val goUp =
-                        when {
-                            push > 0 && boss.targetY < GameCore.BOTTOM - 180f -> false
-                            push < 0 && boss.targetY > GameCore.TOP + 180f -> true
-                            else -> boss.targetY > 300f
-                        }
-                    if (goUp) boss.targetY - 110f - boss.radius else boss.targetY + 110f + boss.radius
-                }
-                else -> {
-                    val lead = 0.2f + (boss.x - boss.radius - GameCore.BIRD_X) / GameCore.PULSE_SPEED
-                    val aimY = boss.hoverYIn(lead)
-                    val window =
-                        when (boss.state) {
-                            BossState.HOVER -> boss.hoverSeconds
-                            BossState.CHARGE -> boss.chargeSeconds
-                            else -> 0f
-                        }
-                    val aim = (boss.hitRadius - 6f).coerceAtMost(24f)
-                    if (game.canFire() && incoming.isEmpty() && boss.stateTime < window - lead &&
-                        game.birdY - 37f in (aimY - aim)..(aimY + aim)
-                    ) {
-                        game.beginPress()
-                        return 1
-                    }
-                    aimY + 37f
-                }
-            }
-        // Far below the target, flap again before the last flap has peaked.
-        val climbing = game.birdVy > 0f || (game.birdY > desiredY + 80f && game.birdVy > -120f)
-        if (frame > 0 && game.birdY > desiredY + 8f && climbing) game.flap()
-        return 0
     }
 }
