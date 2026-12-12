@@ -566,7 +566,7 @@ internal class BrowserRenderer(
         val mode = core.mode
         when (mode) {
             GameMode.BossRush -> {
-                val seconds = core.world.elapsed.toInt()
+                val seconds = core.world.flightTime.toInt()
                 label("RUSH", 47f, 22f, 10f, coral, bodyFace)
                 label("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 47f, 43f, 17f, cream, titleFace)
             }

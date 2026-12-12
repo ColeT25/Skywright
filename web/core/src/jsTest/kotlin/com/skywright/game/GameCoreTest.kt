@@ -17,11 +17,11 @@ class GameCoreTest {
             }
         val game = GameCore(GameMode.Endless(sunrise = 60), 0, 300f) { alwaysGustAndDrift }
         game.start()
-        assertEquals(180f, game.world.elapsed)
+        assertEquals(180f, game.world.dawnClock)
         assertEquals(120, game.secondsToDawn())
         assertEquals(170f, game.wallSpeed())
         assertEquals(0, game.world.score)
-        assertTrue(game.world.nextBossAt >= game.world.elapsed + GameCore.BOSS_MIN_INTERVAL)
+        assertTrue(game.world.nextBossAt >= game.world.dawnClock + GameCore.BOSS_MIN_INTERVAL)
         val first = game.world.walls.first()
         assertEquals(164f - 32f * 0.60f, game.gapHeight(first))
         assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
@@ -32,7 +32,7 @@ class GameCoreTest {
                 .x < first.x,
         )
         game.update(1f / 60f)
-        assertTrue(game.world.elapsed > 180f)
+        assertTrue(game.world.dawnClock > 180f)
         assertEquals(null, game.world.boss)
     }
 
@@ -396,7 +396,7 @@ class GameCoreTest {
         game.start()
         repeat(40) { game.update(1f / 60f) }
         assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertTrue(game.world.elapsed > 0.5f)
+        assertTrue(game.world.dawnClock > 0.5f)
         assertEquals(1f, game.dawnProgress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
@@ -428,16 +428,16 @@ class GameCoreTest {
                 game.update(1f / 60f)
                 val boss = world.boss
                 if (!hadBoss && boss != null) {
-                    if (firstBossAt == null) firstBossAt = world.elapsed
-                    bossStartedAt = world.elapsed
+                    if (firstBossAt == null) firstBossAt = world.dawnClock
+                    bossStartedAt = world.dawnClock
                     assertTrue(world.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
                 }
-                if (boss != null) assertEquals(bossStartedAt, world.elapsed, "The dawn clock waits during a fight")
+                if (boss != null) assertEquals(bossStartedAt, world.dawnClock, "The dawn clock waits during a fight")
                 if (hadBoss && boss == null) {
                     assertEquals(scoreBefore + GameCore.BOSS_BONUS, world.score)
-                    assertTrue(world.nextBossAt - world.elapsed in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+                    assertTrue(world.nextBossAt - world.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
-                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.elapsed
+                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.dawnClock
                 if (sunriseScore == null && game.dawnProgress() == 1f) sunriseScore = world.score
                 world.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
                 if (world.phase == GamePhase.OVER) {
@@ -575,11 +575,11 @@ class GameCoreTest {
         repeat(12_000) { frame ->
             if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
-                val before = world.elapsed
+                val before = world.flightTime
                 game.update(1f / 60f)
                 trace.addLast("${world.moth.y.toInt()}/${world.moth.vy.toInt()}/${world.boss?.state}/${world.activeGust()?.direction}")
                 if (trace.size > 90) trace.removeFirst()
-                assertTrue(world.elapsed > before, "The rush clock never stops")
+                assertTrue(world.flightTime > before, "The rush clock never stops")
                 world.boss?.kind?.let { if (order.lastOrNull() != it) order += it }
                 if (world.phase == GamePhase.OVER) {
                     val boss = world.boss

@@ -241,7 +241,7 @@ class GameCore internal constructor(
         }
         // Practice stays at dusk: it has no sunrise and nothing to clear.
         if (practice != null) return 0f
-        val level = level ?: return (world.elapsed / dawnSeconds).coerceIn(0f, 1f)
+        val level = level ?: return (world.dawnClock / dawnSeconds).coerceIn(0f, 1f)
         val bossHealth = level.boss?.health ?: 0
         val bossDamage = if (world.bossesDefeated > 0) bossHealth else world.boss?.damage ?: 0
         return (world.score + bossDamage).toFloat() / (level.wallCount + bossHealth)
@@ -257,9 +257,9 @@ class GameCore internal constructor(
         return world.score + ((world.distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
     }
 
-    fun gustChance(): Float = if (world.elapsed < 25f) 0f else 0.06f + 0.10f * dawnProgress()
+    fun gustChance(): Float = if (world.dawnClock < 25f) 0f else 0.06f + 0.10f * dawnProgress()
 
-    fun driftChance(): Float = if (world.elapsed < 60f) 0f else 0.12f + 0.23f * dawnProgress()
+    fun driftChance(): Float = if (world.dawnClock < 60f) 0f else 0.12f + 0.23f * dawnProgress()
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
     fun baseWallSpeed(): Float =
@@ -267,11 +267,11 @@ class GameCore internal constructor(
 
     fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
-    fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - world.elapsed).coerceAtLeast(0f)).toInt()
+    fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - world.dawnClock).coerceAtLeast(0f)).toInt()
 
     /** Lays out how this run begins: its clock, and its first walls, birds or breather. */
     private fun setUpOpening() {
-        world.elapsedSeconds = (endless?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
+        endlessRun?.dawnClock = (endless?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
         if (bossRush) {
             checkNotNull(rushRun).breather = RUSH_OPENING
         } else if (practice != null) {
@@ -286,12 +286,12 @@ class GameCore internal constructor(
                     )
             }
         } else if (level == null) {
-            checkNotNull(endlessRun).nextBossAt = world.elapsed + bossInterval()
+            checkNotNull(endlessRun).nextBossAt = world.dawnClock + bossInterval()
             val opener = endless?.opener
             if (opener != null) {
                 summonBoss(opener.kind)
                 if (opener is OpeningBoss.Enraged) world.boss?.provoke()
-            } else if (world.elapsedSeconds > 0.0) {
+            } else if (checkNotNull(endlessRun).dawnClock > 0.0) {
                 // Use the regular generator at the chosen difficulty, without the tutorial walls.
                 spawnWalls()
             } else {
@@ -413,7 +413,9 @@ class GameCore internal constructor(
         if (world.phase != GamePhase.PLAYING || dt <= 0f) return
         // The dawn clock and the next boss timer wait while a boss is in the sky.
         // Boss rush is timed, so its clock never stops.
-        if (world.boss == null || bossRush) world.elapsedSeconds += dt
+        world.flightSeconds += dt
+        // Endless's dawn clock waits while a boss is in the sky.
+        if (world.boss == null) endlessRun?.let { it.dawnClock += dt }
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
         if (world.moth.pressed && !world.moth.gliding) {
@@ -536,7 +538,7 @@ class GameCore internal constructor(
                 checkNotNull(rushRun).breather = RUSH_BREATHER
             } else if (endless != null) {
                 world.score += BOSS_BONUS
-                checkNotNull(endlessRun).nextBossAt = world.elapsed + bossInterval()
+                checkNotNull(endlessRun).nextBossAt = world.dawnClock + bossInterval()
             }
         }
 
@@ -571,7 +573,7 @@ class GameCore internal constructor(
         if (practice != null) return
         if (world.boss != null) return
         val state = checkNotNull(endlessRun)
-        if (!state.bossPending && world.elapsed >= state.nextBossAt) state.bossPending = true
+        if (!state.bossPending && world.dawnClock >= state.nextBossAt) state.bossPending = true
         if (state.bossPending) {
             // Walls already in the sky clear out before the boss arrives.
             if (world.wallList.all { it.scored }) spawnBoss()

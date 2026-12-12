@@ -22,10 +22,13 @@ class World internal constructor(
         internal set
     var bossesDefeated = 0
         internal set
-    internal var elapsedSeconds = 0.0
+    internal var flightSeconds = 0.0
 
-    /** Flight time so far, in seconds. It waits while a boss is in the sky, except in boss rush. */
-    val elapsed: Float get() = elapsedSeconds.toFloat()
+    /** Seconds this run has flown. It stops only while the run is paused. */
+    val flightTime: Float get() = flightSeconds.toFloat()
+
+    /** Endless only: seconds flown toward dawn, which wait while a boss is in the sky; 0 in other modes. */
+    internal val dawnClock: Float get() = (modeState as? ModeState.Endless)?.dawnClock?.toFloat() ?: 0f
     var distanceTravelled = 0f
         internal set
     var boss: BossFight? = null
@@ -46,7 +49,7 @@ class World internal constructor(
     internal val events = mutableListOf<GameEvent>()
     internal var nextWallId = 0
 
-    /** Endless only: flight time at which the next boss is due; 0 in other modes. */
+    /** Endless only: dawn-clock time at which the next boss is due; 0 in other modes. */
     internal val nextBossAt: Float get() = (modeState as? ModeState.Endless)?.nextBossAt ?: 0f
 
     // Visual-only state, kept here until it moves out of the simulation: the aim
@@ -116,7 +119,10 @@ class Moth internal constructor() {
 /** The state only one mode keeps during a run. */
 internal sealed class ModeState {
     class Endless : ModeState() {
-        /** Flight time at which the next boss is due. */
+        /** Seconds flown toward dawn. It starts at the chosen sunrise and waits while a boss is in the sky. */
+        var dawnClock = 0.0
+
+        /** Dawn-clock time at which the next boss is due. */
         var nextBossAt = 0f
 
         /** A boss is due and waits for the walls in the sky to clear. */
