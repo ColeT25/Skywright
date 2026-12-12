@@ -1,9 +1,12 @@
 package com.skywright.game.agent
 
+import com.skywright.game.BossKind
+import com.skywright.game.CalmBoss
 import com.skywright.game.Campaign
-import com.skywright.game.EndlessStart
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -15,20 +18,62 @@ data class Input(
 )
 
 /**
- * The flight an agent plays: a level code such as "1-3", [ENDLESS], or [RUSH].
- * Every command first lets [turnTicks] steps pass, so the world keeps moving
- * while the agent decides. Free mode sets it to zero.
+ * The names the CLI accepts and session files record: a level code such as
+ * "1-3", "endless", or "rush" for each mode, and a name such as "NIGHT_RAVEN"
+ * for each boss.
+ */
+internal object FlightNames {
+    const val ENDLESS = "endless"
+    const val RUSH = "rush"
+
+    fun of(mode: GameMode): String =
+        when (mode) {
+            is GameMode.Level -> mode.level.code
+            is GameMode.Endless -> ENDLESS
+            GameMode.BossRush -> RUSH
+        }
+
+    fun of(kind: BossKind): String =
+        when (kind) {
+            is CalmBoss -> kind.name
+            is EnrageableBoss -> kind.name
+        }
+
+    /** The boss with this name, or null if there is none. */
+    fun boss(name: String): BossKind? = BossKind.entries.firstOrNull { of(it) == name }
+
+    /** The mode with this name, or null if there is none. Endless starts plain. */
+    fun mode(name: String): GameMode? =
+        when (name) {
+            ENDLESS -> GameMode.Endless()
+            RUSH -> GameMode.BossRush
+            else -> Campaign.level(name)?.let(GameMode::Level)
+        }
+}
+
+/**
+ * The flight an agent plays, with its seed. Every command first lets
+ * [turnTicks] steps pass, so the world keeps moving while the agent decides.
+ * Free mode sets it to zero.
  */
 data class RunSetup(
-    val flight: String,
+    val mode: GameMode,
     val seed: Int = DEFAULT_SEED,
     val turnTicks: Int = DEFAULT_TURN_TICKS,
-    val endlessStart: EndlessStart? = null,
 ) {
-    companion object {
-        const val ENDLESS = "endless"
-        const val RUSH = "rush"
+    /** Reads the flight from its code, as in `new 1-3`, `new endless`, or `new rush`. */
+    constructor(
+        flight: String,
+        seed: Int = DEFAULT_SEED,
+        turnTicks: Int = DEFAULT_TURN_TICKS,
+    ) : this(
+        FlightNames.mode(flight)
+            ?: throw IllegalArgumentException("Unknown flight \"$flight\". Use a level code from 1-1 to 3-5, \"endless\", or \"rush\"."),
+        seed,
+        turnTicks,
+    )
 
+    companion object {
         /** The browser's seed, so a level plays out the same way in both. */
         const val DEFAULT_SEED = 19
 
@@ -37,12 +82,14 @@ data class RunSetup(
     }
 
     init {
-        require(endlessStart == null || flight == ENDLESS) { "--sunrise, --boss, and --enraged are only available for Endless." }
         require(turnTicks >= 0) { "The turn cost can't be negative." }
-        require(flight == ENDLESS || flight == RUSH || Campaign.level(flight) != null) {
-            "Unknown flight \"$flight\". Use a level code from 1-1 to 3-5, \"endless\", or \"rush\"."
-        }
     }
+
+    /** The flight's code, as written in session files. */
+    val flight: String get() = FlightNames.of(mode)
+
+    /** The Endless mode, only when it starts differently from a plain Endless flight. */
+    val customStart: GameMode.Endless? get() = (mode as? GameMode.Endless)?.takeUnless { it == GameMode.Endless() }
 
     val free: Boolean get() = turnTicks == 0
 }
@@ -99,12 +146,7 @@ class AgentRun(
             }
     }
 
-    val core: GameCore =
-        when (setup.flight) {
-            RunSetup.ENDLESS -> GameCore(Random(setup.seed), endlessStart = setup.endlessStart)
-            RunSetup.RUSH -> GameCore(Random(setup.seed), bossRush = true)
-            else -> GameCore(Random(setup.seed), level = Campaign.level(setup.flight))
-        }.apply { start() }
+    val core: GameCore = GameCore(setup.mode, Random(setup.seed)).apply { start() }
 
     var tick = 0
         private set

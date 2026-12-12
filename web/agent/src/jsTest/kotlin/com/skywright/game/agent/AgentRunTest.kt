@@ -1,7 +1,10 @@
 package com.skywright.game.agent
 
+import com.skywright.game.BossKind
+import com.skywright.game.Campaign
 import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
+import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import kotlin.math.abs
 import kotlin.test.Test
@@ -89,6 +92,15 @@ class AgentRunTest {
         long.perform(Command.Glide(600))
         assertEquals(GamePhase.OVER, long.core.phase)
         assertEquals(listOf(Input(0, true)), long.inputs)
+    }
+
+    @Test fun everyModeReadsBackFromItsFlightName() {
+        val modes = Campaign.levels.map { GameMode.Level(it) } + GameMode.Endless() + GameMode.BossRush
+        modes.forEach { assertEquals(it, FlightNames.mode(FlightNames.of(it))) }
+        assertEquals(null, FlightNames.mode("4-1"))
+        BossKind.entries.forEach { assertEquals(it, FlightNames.boss(FlightNames.of(it))) }
+        // Session files from before bosses were split by enrage still name them the same way.
+        assertEquals(listOf("GREY_OWL", "KESTREL", "NIGHT_RAVEN"), BossKind.entries.map(FlightNames::of))
     }
 
     @Test fun unknownFlightsAreRejected() {

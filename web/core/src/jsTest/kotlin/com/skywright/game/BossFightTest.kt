@@ -24,7 +24,7 @@ class BossFightTest {
     }
 
     @Test fun entersThenHoversThenLocksOntoTheMothBeforeDiving() {
-        val boss = BossFight(BossKind.GREY_OWL)
+        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
         assertEquals(BossState.ENTER, boss.state)
         assertFalse(boss.hittable(), "An off-screen boss cannot be hit")
@@ -42,7 +42,7 @@ class BossFightTest {
     }
 
     @Test fun diveCatchesAMothThatStaysInTheLane() {
-        val boss = BossFight(BossKind.KESTREL)
+        val boss = BossFight(EnrageableBoss.KESTREL)
         runUntil(boss, mothY = 300f) { it.state == BossState.SWOOP }
         var caught = false
         runUntil(boss, mothY = 300f) {
@@ -54,7 +54,7 @@ class BossFightTest {
     }
 
     @Test fun doubleSwoopBirdsTelegraphAgainBeforeHovering() {
-        val boss = BossFight(BossKind.KESTREL)
+        val boss = BossFight(EnrageableBoss.KESTREL)
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.RETURN }
         runUntil(boss) { it.state != BossState.RETURN }
@@ -65,7 +65,7 @@ class BossFightTest {
     }
 
     @Test fun burstsOnlyLandNearTheBirdAndTheLastOneDefeatsIt() {
-        val boss = BossFight(BossKind.GREY_OWL)
+        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.HOVER }
         assertFalse(boss.strike(boss.y + boss.hitRadius + 1f, events))
@@ -82,16 +82,16 @@ class BossFightTest {
     }
 
     @Test fun largerBirdsAreSlowerAndEasierToHit() {
-        val owl = BossFight(BossKind.GREY_OWL)
-        val kestrel = BossFight(BossKind.KESTREL)
+        val owl = BossFight(CalmBoss.GREY_OWL)
+        val kestrel = BossFight(EnrageableBoss.KESTREL)
         assertTrue(owl.radius > kestrel.radius)
         assertTrue(owl.hitRadius > kestrel.hitRadius)
-        assertTrue(BossKind.GREY_OWL.swoopSpeed < BossKind.KESTREL.swoopSpeed)
-        assertEquals(BossFight.BASE_RADIUS * BossKind.GREY_OWL.scale, owl.radius)
+        assertTrue(CalmBoss.GREY_OWL.tuning.swoopSpeed < EnrageableBoss.KESTREL.tuning.swoopSpeed)
+        assertEquals(BossFight.BASE_RADIUS * CalmBoss.GREY_OWL.scale, owl.radius)
     }
 
     @Test fun aChargedBlastFliesAtTheMothsHeightWhenItFires() {
-        val boss = BossFight(BossKind.GREY_OWL)
+        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
         // The owl dives first, then blasts.
         runUntil(boss, events = events) { it.state == BossState.SWOOP }
@@ -122,7 +122,7 @@ class BossFightTest {
     }
 
     @Test fun hittingABirdWhileItChargesCancelsTheAttack() {
-        val boss = BossFight(BossKind.GREY_OWL)
+        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.CHARGE }
@@ -134,7 +134,7 @@ class BossFightTest {
     }
 
     @Test fun theRavenChainsMovesWithoutHoveringBetweenThem() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.SWOOP }
         var hovered = false
         runUntil(boss) {
@@ -153,22 +153,22 @@ class BossFightTest {
     }
 
     @Test fun theRavenIsLargeAndFastButHardToHit() {
-        val raven = BossFight(BossKind.NIGHT_RAVEN)
-        val kestrel = BossFight(BossKind.KESTREL)
+        val raven = BossFight(EnrageableBoss.NIGHT_RAVEN)
+        val kestrel = BossFight(EnrageableBoss.KESTREL)
         assertTrue(raven.radius > kestrel.radius)
-        assertTrue(BossKind.NIGHT_RAVEN.swoopSpeed > BossKind.KESTREL.swoopSpeed)
+        assertTrue(EnrageableBoss.NIGHT_RAVEN.tuning.swoopSpeed > EnrageableBoss.KESTREL.tuning.swoopSpeed)
         assertTrue(raven.hitRadius < raven.radius * BossFight.BASE_HIT_RADIUS / BossFight.BASE_RADIUS)
     }
 
     @Test fun enragedBirdsKeepChargingWhenHit() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
         boss.provoke()
         runUntil(boss) { it.state == BossState.CHARGE }
         val move = boss.charging
         assertTrue(boss.strike(boss.y, events))
         assertEquals(listOf(GameEvent.BOSS_HIT), events)
-        assertEquals(BossKind.NIGHT_RAVEN.enrageAt - 1, boss.health)
+        assertEquals(EnrageableBoss.NIGHT_RAVEN.enrageAt - 1, boss.health)
         assertEquals(BossState.CHARGE, boss.state, "The charge carries on")
         assertEquals(move, boss.charging)
         runUntil(boss, events = events) { it.state != BossState.CHARGE || GameEvent.BOSS_FIRE in events }
@@ -176,7 +176,7 @@ class BossFightTest {
     }
 
     @Test fun volleysFillTheSkyExceptForAnOpeningAwayFromTheMoth() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.HOVER }
@@ -204,7 +204,7 @@ class BossFightTest {
     }
 
     @Test fun theKestrelEnragesForItsLastHitAndAttacksFasterAndTwice() {
-        val boss = BossFight(BossKind.KESTREL)
+        val boss = BossFight(EnrageableBoss.KESTREL)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.HOVER }
         repeat(2) { assertTrue(boss.strike(boss.y, events)) }
@@ -229,7 +229,7 @@ class BossFightTest {
     }
 
     @Test fun enragedWarningsNeverDropBelowTheMinimum() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.HOVER }
         repeat(3) { boss.strike(boss.y, events) }
@@ -242,22 +242,22 @@ class BossFightTest {
             it.state == BossState.SWOOP
         }
         assertTrue(realSeconds >= BossFight.MIN_WARNING - step, "$realSeconds")
-        assertTrue(realSeconds < BossKind.NIGHT_RAVEN.telegraphSeconds, "Yet the raven's tempo still shortens it")
+        assertTrue(realSeconds < EnrageableBoss.NIGHT_RAVEN.tuning.telegraphSeconds, "Yet the raven's tempo still shortens it")
     }
 
     @Test fun provokingStartsTheFightEnragedButNotForCalmBirds() {
-        val raven = BossFight(BossKind.NIGHT_RAVEN)
+        val raven = BossFight(EnrageableBoss.NIGHT_RAVEN)
         raven.provoke()
         assertTrue(raven.enraged)
-        assertEquals(BossKind.NIGHT_RAVEN.enrageAt, raven.health)
-        val owl = BossFight(BossKind.GREY_OWL)
+        assertEquals(EnrageableBoss.NIGHT_RAVEN.enrageAt, raven.health)
+        val owl = BossFight(CalmBoss.GREY_OWL)
         owl.provoke()
         assertFalse(owl.enraged)
-        assertEquals(BossKind.GREY_OWL.health, owl.health)
+        assertEquals(CalmBoss.GREY_OWL.health, owl.health)
     }
 
     @Test fun furyFadesAfterTheBirdFalls() {
-        val boss = BossFight(BossKind.KESTREL)
+        val boss = BossFight(EnrageableBoss.KESTREL)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.HOVER }
         repeat(3) { boss.strike(boss.y, events) }
@@ -268,20 +268,20 @@ class BossFightTest {
     }
 
     @Test fun calmBirdsNeverEnrageAndDefeatClearsTheirBlasts() {
-        val boss = BossFight(BossKind.GREY_OWL)
+        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.CHARGE }
         runUntil(boss) { it.state == BossState.HOVER }
         assertTrue(boss.shots.isNotEmpty())
-        repeat(BossKind.GREY_OWL.health) { boss.strike(boss.y, events) }
+        repeat(CalmBoss.GREY_OWL.health) { boss.strike(boss.y, events) }
         assertFalse(GameEvent.BOSS_ENRAGE in events)
         assertTrue(boss.defeated)
         assertTrue(boss.shots.isEmpty())
     }
 
     @Test fun aBirdDefeatedMidChargeStopsShowingTheCharge() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
         boss.provoke()
         runUntil(boss) { it.charging == BossMove.VOLLEY }
@@ -294,7 +294,7 @@ class BossFightTest {
 
     @Test fun volleyOpeningsFollowTheDraftThatIsPushingTheMoth() {
         for ((draft, expected) in listOf(1 to 380f + BossFight.VOLLEY_SHIFT, -1 to 380f - BossFight.VOLLEY_SHIFT)) {
-            val boss = BossFight(BossKind.NIGHT_RAVEN)
+            val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
             runUntil(boss) { it.state == BossState.SWOOP }
             runUntil(boss) { it.state == BossState.HOVER }
             repeat(2_000) {
@@ -307,7 +307,7 @@ class BossFightTest {
     }
 
     @Test fun anEnragedRavenStopsRaisingDrafts() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.HOVER }
         boss.windRequested = false
         boss.provoke()
@@ -317,10 +317,17 @@ class BossFightTest {
     }
 
     @Test fun theNightRavenRaisesWindEachTimeItSettles() {
-        val boss = BossFight(BossKind.NIGHT_RAVEN)
+        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.HOVER }
         assertTrue(boss.windRequested)
-        assertFalse(BossFight(BossKind.GREY_OWL).also { owl -> runUntil(owl) { it.state == BossState.HOVER } }.windRequested)
+        assertFalse(BossFight(CalmBoss.GREY_OWL).also { owl -> runUntil(owl) { it.state == BossState.HOVER } }.windRequested)
+    }
+
+    @Test fun birdsEscalateInAnUnbrokenRankOrder() {
+        // A duplicate or skipped rank would silently reorder boss rush and Endless.
+        assertEquals(BossKind.entries.indices.toList(), BossKind.entries.map { it.rank })
+        assertEquals(CalmBoss.entries.size + EnrageableBoss.entries.size, BossKind.entries.size)
+        assertEquals(listOf(CalmBoss.GREY_OWL, EnrageableBoss.KESTREL, EnrageableBoss.NIGHT_RAVEN), BossKind.entries)
     }
 
     @Test fun campaignHasThreeChaptersOfFiveEndingInBosses() {

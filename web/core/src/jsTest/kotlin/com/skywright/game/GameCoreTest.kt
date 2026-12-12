@@ -15,7 +15,7 @@ class GameCoreTest {
             object : Random() {
                 override fun nextBits(bitCount: Int) = 0
             }
-        val game = GameCore(random = alwaysGustAndDrift, endlessStart = EndlessStart(sunrise = 60))
+        val game = GameCore(GameMode.Endless(sunrise = 60), alwaysGustAndDrift)
         game.start()
         assertEquals(180f, game.elapsed)
         assertEquals(120, game.secondsToDawn())
@@ -32,14 +32,14 @@ class GameCoreTest {
         assertEquals(null, game.boss)
     }
 
-    @Test fun aDirectStartUsesTheSameBossSetupAsTheBrowserShortcut() {
+    @Test fun anEnragedOpenerMatchesSummoningAndProvokingTheBird() {
         val shortcut =
             GameCore().apply {
                 start()
-                summonBoss(BossKind.NIGHT_RAVEN)
+                summonBoss(EnrageableBoss.NIGHT_RAVEN)
                 boss?.provoke()
             }
-        val direct = GameCore(endlessStart = EndlessStart(boss = BossKind.NIGHT_RAVEN, enraged = true))
+        val direct = GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)))
         direct.start()
         repeat(30) {
             shortcut.update(1f / 60f)
@@ -51,7 +51,6 @@ class GameCoreTest {
         assertEquals(shortcut.boss?.enraged, direct.boss?.enraged)
         assertEquals(shortcut.boss?.x, direct.boss?.x)
         assertTrue(direct.walls.isEmpty())
-        assertFailsWith<IllegalArgumentException> { GameCore(bossRush = true, endlessStart = EndlessStart(60)) }
     }
 
     @Test fun quickTapFlapsWithoutFiring() {
@@ -96,7 +95,7 @@ class GameCoreTest {
                 }
             }
         // Level walls are authored, so opening one should be the only source of randomness.
-        val game = GameCore(random = counting, level = Campaign.level("1-1"))
+        val game = GameCore(GameMode.Level(Campaign.levels.first()), counting)
         game.start()
         game.beginPress()
         repeat(12) { game.update(1f / 60f) }
@@ -185,7 +184,7 @@ class GameCoreTest {
 
     @Test fun campaignDraftsRampInAndOutDeterministicallyInBothDirections() {
         fun pass(direction: Int): List<Float> {
-            val game = GameCore(level = checkNotNull(Campaign.level("1-3")))
+            val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
             game.start()
             val draft = game.gusts.single { it.direction == direction }
             return draftPass(game, draft)
@@ -359,7 +358,7 @@ class GameCoreTest {
 
     /** Flies 5.5 minutes of Endless, checking its rules throughout. Returns why the flight failed, or null. */
     private fun guidedEndlessFlight(seed: Int): String? {
-        val game = GameCore(Random(seed))
+        val game = GameCore(random = Random(seed))
         game.start()
         var failureState: String? = null
         var heldFrames = 0
@@ -502,7 +501,7 @@ class GameCoreTest {
 
     /** Flies a boss rush, checking its rules throughout. Returns why the flight failed, or null. */
     private fun guidedBossRush(seed: Int): String? {
-        val game = GameCore(Random(seed), bossRush = true)
+        val game = GameCore(GameMode.BossRush, Random(seed))
         assertTrue(game.walls.isEmpty())
         game.start()
         game.summonBoss()
@@ -537,8 +536,9 @@ class GameCoreTest {
         return null
     }
 
-    @Test fun bossRushCannotBeALevel() {
-        assertFailsWith<IllegalArgumentException> { GameCore(level = Campaign.levels.first(), bossRush = true).reset() }
+    @Test fun anEndlessSunriseMustBeAPercentage() {
+        assertFailsWith<IllegalArgumentException> { GameMode.Endless(sunrise = 101) }
+        assertFailsWith<IllegalArgumentException> { GameMode.Endless(sunrise = -1) }
     }
 
     @Test fun ravenDraftsUseTheSameProfileInBothDirections() {
@@ -548,7 +548,7 @@ class GameCoreTest {
                     override fun nextBits(bitCount: Int) = if (direction < 0 && bitCount == 1) 1 else 0
                 }
             val game = GameCore(random = windDirection)
-            game.summonBoss(BossKind.NIGHT_RAVEN)
+            game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
             game.start()
             repeat(120) { tick ->
                 if (game.gusts.isEmpty()) {
@@ -565,7 +565,7 @@ class GameCoreTest {
     @Test fun anEnragedBossBlowsAwayDraftsAlreadyInTheSky() {
         val game = GameCore()
         game.start()
-        game.summonBoss(BossKind.NIGHT_RAVEN)
+        game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
         val draft = WindGust(GameCore.BIRD_X - 20f, 400f, 1, 0)
         game.gusts += draft
         game.update(1f / 60f)
@@ -585,7 +585,7 @@ class GameCoreTest {
     }
 
     @Test fun summoningIsOnlyForEndless() {
-        val game = GameCore(level = Campaign.levels.first())
+        val game = GameCore(GameMode.Level(Campaign.levels.first()))
         game.summonBoss()
         assertEquals(null, game.boss)
         assertEquals(6, game.walls.size)
@@ -625,7 +625,7 @@ class GameCoreTest {
         level: FlightLevel,
         seed: Int,
     ): String? {
-        val game = GameCore(Random(seed), level = level)
+        val game = GameCore(GameMode.Level(level), Random(seed))
         game.start()
         var heldFrames = 0
         var failureState: String? = null
@@ -663,7 +663,7 @@ class GameCoreTest {
     }
 
     @Test fun retryRestoresTheAuthoredWallsAndBothWindDirections() {
-        val game = GameCore(level = checkNotNull(Campaign.level("1-3")))
+        val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
         val initialWalls = game.walls.map { it.copy() }
         val initialGusts = game.gusts.map { it.copy() }
         assertEquals(listOf(-1, 1), initialGusts.map { it.direction })

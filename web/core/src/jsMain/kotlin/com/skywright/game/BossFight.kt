@@ -10,14 +10,13 @@ import kotlin.math.sqrt
 enum class BossMove { SWOOP, BLAST, VOLLEY }
 
 /**
- * Each chapter ends with a bird. Size and speed are tuned separately: the owl
+ * How a bird looks and fights. Size and speed are tuned separately: the owl
  * is large and slow, the kestrel small and fast, and the raven large and fast.
  * [hitTightness] shrinks the hitbox relative to the body, so a big bird can
  * still be hard to hit. Each entry in [combos] is performed back to back
- * before the bird hovers again. Birds with [enrageAt] above zero become
- * enraged when their health falls that low.
+ * before the bird hovers again.
  */
-enum class BossKind(
+class BossTuning(
     val title: String,
     val health: Int,
     val scale: Float,
@@ -27,52 +26,95 @@ enum class BossKind(
     internal val swoopsPerCycle: Int,
     internal val bobAmplitude: Float,
     internal val combos: List<List<BossMove>>,
-    val enrageAt: Int = 0,
     internal val hitTightness: Float = 1f,
     /** The Night Raven stirs up a draft each time it settles. */
     internal val raisesWind: Boolean = false,
-) {
+)
+
+/**
+ * A boss bird. Each chapter ends with one, and boss rush and Endless fight
+ * them in [rank] order. A bird is a [CalmBoss] or an [EnrageableBoss]; only
+ * enrageable birds have an enraged phase, so only they can start enraged.
+ * Add a bird as an entry of whichever enum fits; [entries] picks it up.
+ */
+sealed interface BossKind {
+    /** The bird's place in the escalation order, from 0. */
+    val rank: Int
+    val tuning: BossTuning
+
+    val title: String get() = tuning.title
+    val health: Int get() = tuning.health
+    val scale: Float get() = tuning.scale
+
+    companion object {
+        /** Every bird, in escalation order. */
+        val entries: List<BossKind> = (CalmBoss.entries + EnrageableBoss.entries).sortedBy { it.rank }
+    }
+}
+
+/** Birds that fight at one pace until they fall. */
+enum class CalmBoss(
+    override val rank: Int,
+    override val tuning: BossTuning,
+) : BossKind {
     GREY_OWL(
-        "Grey Owl",
-        3,
-        1.4f,
-        2.8f,
-        1.1f,
-        420f,
-        1,
-        60f,
-        listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+        rank = 0,
+        BossTuning(
+            "Grey Owl",
+            3,
+            1.4f,
+            2.8f,
+            1.1f,
+            420f,
+            1,
+            60f,
+            listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+        ),
     ),
+}
+
+/** Birds that become enraged when their health falls to [enrageAt]. */
+enum class EnrageableBoss(
+    override val rank: Int,
+    val enrageAt: Int,
+    override val tuning: BossTuning,
+) : BossKind {
     KESTREL(
-        "Kestrel",
-        4,
-        0.85f,
-        2.2f,
-        0.8f,
-        620f,
-        2,
-        110f,
-        listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+        rank = 1,
         enrageAt = 1,
+        BossTuning(
+            "Kestrel",
+            4,
+            0.85f,
+            2.2f,
+            0.8f,
+            620f,
+            2,
+            110f,
+            listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+        ),
     ),
     NIGHT_RAVEN(
-        "Night Raven",
-        5,
-        1.15f,
-        1.5f,
-        0.7f,
-        680f,
-        2,
-        120f,
-        // A dive never follows a volley: the moth would still be pinned in the opening.
-        listOf(
-            listOf(BossMove.SWOOP, BossMove.BLAST),
-            listOf(BossMove.SWOOP, BossMove.VOLLEY),
-            listOf(BossMove.BLAST, BossMove.VOLLEY),
-        ),
+        rank = 2,
         enrageAt = 2,
-        hitTightness = 0.75f,
-        raisesWind = true,
+        BossTuning(
+            "Night Raven",
+            5,
+            1.15f,
+            1.5f,
+            0.7f,
+            680f,
+            2,
+            120f,
+            // A dive never follows a volley: the moth would still be pinned in the opening.
+            listOf(
+                listOf(BossMove.SWOOP, BossMove.BLAST),
+                listOf(BossMove.SWOOP, BossMove.VOLLEY),
+                listOf(BossMove.BLAST, BossMove.VOLLEY),
+            ),
+            hitTightness = 0.75f,
+            raisesWind = true,
+        ),
     ),
 }
 
@@ -147,8 +189,13 @@ class BossFight(
         const val BEAK_Y = -3f
     }
 
+    private val tuning = kind.tuning
+
+    /** The health at which this bird becomes enraged, or null if it never does. */
+    private val enrageAt = (kind as? EnrageableBoss)?.enrageAt
+
     val radius: Float = BASE_RADIUS * kind.scale
-    val hitRadius: Float = BASE_HIT_RADIUS * kind.scale * kind.hitTightness
+    val hitRadius: Float = BASE_HIT_RADIUS * kind.scale * tuning.hitTightness
 
     var x = OFFSCREEN_X
         private set
@@ -186,7 +233,7 @@ class BossFight(
         private set
     val shots = mutableListOf<BossShot>()
     private val queued = ArrayDeque<BossMove>()
-    private var swoopsLeft = kind.swoopsPerCycle
+    private var swoopsLeft = tuning.swoopsPerCycle
     private var followUps = 0
     private var comboIndex = 0
     private var bobPhase = 0f
@@ -208,7 +255,7 @@ class BossFight(
     val tempo: Float get() = if (enraged) ENRAGED_TEMPO else 1f
 
     /** Hover length on the bird's clock; enraged birds also run that clock faster. */
-    val hoverSeconds: Float get() = kind.hoverSeconds
+    val hoverSeconds: Float get() = tuning.hoverSeconds
 
     /** 0 when a charge starts, 1 when the attack fires. */
     val chargeProgress: Float get() = if (state == BossState.CHARGE) (stateTime / chargeSeconds).coerceIn(0f, 1f) else 0f
@@ -235,7 +282,7 @@ class BossFight(
                 shots.clear()
                 events += GameEvent.BOSS_DOWN
             }
-            !enraged && health <= kind.enrageAt -> {
+            !enraged && enrageAt != null && health <= enrageAt -> {
                 enraged = true
                 charging = null
                 queued.clear()
@@ -257,9 +304,9 @@ class BossFight(
     }
 
     /** Play-testing aid: starts the fight already enraged, at the health where enrage begins. */
-    fun provoke() {
-        if (kind.enrageAt == 0 || defeated) return
-        health = kind.enrageAt
+    internal fun provoke() {
+        if (enrageAt == null || defeated) return
+        health = enrageAt
         enraged = true
     }
 
@@ -333,11 +380,11 @@ class BossFight(
             }
             BossState.TELEGRAPH -> {
                 ease(targetY, step, 9f)
-                if (stateTime >= warning(kind.telegraphSeconds)) enter(BossState.SWOOP)
+                if (stateTime >= warning(tuning.telegraphSeconds)) enter(BossState.SWOOP)
             }
             BossState.SWOOP -> {
                 y = targetY
-                x -= kind.swoopSpeed * step
+                x -= tuning.swoopSpeed * step
                 if (x < -70f) {
                     swoopsLeft--
                     x = OFFSCREEN_X
@@ -372,7 +419,7 @@ class BossFight(
     }
 
     /** Where a hovering boss will be after [seconds] of real time, ignoring easing. */
-    fun hoverYIn(seconds: Float): Float = HOME_Y + kind.bobAmplitude * sin(bobPhase + 1.7f * tempo * seconds)
+    fun hoverYIn(seconds: Float): Float = HOME_Y + tuning.bobAmplitude * sin(bobPhase + 1.7f * tempo * seconds)
 
     private fun bobY(): Float = hoverYIn(0f)
 
@@ -392,9 +439,9 @@ class BossFight(
         mothY: Float = HOME_Y,
         events: MutableList<GameEvent>? = null,
     ) {
-        swoopsLeft = kind.swoopsPerCycle
+        swoopsLeft = tuning.swoopsPerCycle
         // Drafts belong to the calm phase; an enraged bird's pace is hazard enough.
-        if (kind.raisesWind && !enraged) windRequested = true
+        if (tuning.raisesWind && !enraged) windRequested = true
         nextMove(mothY, events)
     }
 
@@ -402,7 +449,7 @@ class BossFight(
         mothY: Float,
         events: MutableList<GameEvent>,
     ) {
-        queued.addAll(kind.combos[comboIndex++ % kind.combos.size])
+        queued.addAll(tuning.combos[comboIndex++ % tuning.combos.size])
         nextMove(mothY, events)
     }
 
@@ -417,7 +464,7 @@ class BossFight(
         }
         when (move) {
             BossMove.SWOOP -> {
-                swoopsLeft = kind.swoopsPerCycle
+                swoopsLeft = tuning.swoopsPerCycle
                 telegraph(mothY, events)
             }
             BossMove.BLAST -> charge(move, warning(BLAST_CHARGE), events)
