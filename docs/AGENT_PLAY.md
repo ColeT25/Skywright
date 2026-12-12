@@ -7,7 +7,6 @@ Agents play through a command-line version of the game (`web/agent`) that runs t
 - **One command per move.** `flap`, `glide <time>`, `wait <time>`, `press` and `release` each play one move and print what is on screen as JSON. Only what the renderer shows is reported; nothing is worked out for the agent, such as time until a wall arrives.
 - **Timed by default.** Every command lets 150 ms of game time pass before its input lands, so the world keeps moving while the agent decides. `--turn-ms` changes the cost and `--free` stops time between commands.
 - **Reproducible.** A session file stores the setup and the presses and releases with their simulation ticks. Every command replays them, so any run can be rebuilt exactly.
-- **Watchable locally.** Serve a session alongside the game and open `?replay=<session-path>` on `localhost` or `127.0.0.1` to watch it through the normal renderer. The [README](../README.md#watch-an-agent-run) walks through recording and viewing a run.
 
 ## What the first test rounds showed
 
@@ -30,7 +29,7 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 ### Harder starts
 
 - **Endless from a later point.** `new endless --sunrise 60` starts at 60% of the way to dawn. The first walls use the seeded Endless generator at that difficulty, with faster scroll, narrower openings, and chances for drifting bands and drafts. The next regular boss is scheduled from the chosen start.
-- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, or `raven`, and add `--enraged` to start Kestrel or Raven at their enrage health. `retry` and the browser replay viewer use the recorded settings.
+- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, or `raven`, and add `--enraged` to start Kestrel or Raven at their enrage health. `retry` uses the recorded settings.
 
 ### Results that can be compared
 
@@ -41,6 +40,10 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 `state` repeats the previous move's events, including a terminal `hit` or `win`. Add `--compact` to any JSON-producing command for one-line JSON. Compact state omits empty events, walls, drafts and boss shots, as well as an absent boss.
 
 ## Future improvements
+
+### Watching agent runs live
+
+The browser replay viewer, which played back session files, was removed: it made the session file a format two programs had to agree on. A better way to watch an agent would be a long-running agent process that keeps the flight in memory and lets the browser follow it live. That would also replace the session file the CLI uses to carry a flight between commands.
 
 ### A blind agent test
 

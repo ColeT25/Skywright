@@ -1,6 +1,7 @@
 package com.skywright.game.web
 
 import com.skywright.game.BossKind
+import com.skywright.game.CalmBoss
 import com.skywright.game.Campaign
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.FlightLevel
@@ -21,7 +22,7 @@ import org.w3c.dom.pointerevents.PointerEvent
 import org.w3c.dom.url.URLSearchParams
 import kotlin.math.roundToInt
 
-internal const val TIME_STEP = 1.0 / 60
+private const val TIME_STEP = 1.0 / 60
 private const val MAX_FRAME_STEPS = 6
 private val pageIsHidden: Boolean get() = document.asDynamic().hidden == true
 
@@ -40,7 +41,6 @@ fun main() {
         }
     BrowserGame(canvas, BrowserRenderer(context), devParams)
 
-    if (devParams?.has("replay") == true) return
     val workers = window.navigator.asDynamic().serviceWorker
     if (workers != null) workers.register("./service-worker.js").catch { _: dynamic -> Unit }
 }
@@ -94,7 +94,7 @@ private class BrowserGame(
     private val chapterPrev = element<HTMLButtonElement>("chapter-prev")
     private val chapterNext = element<HTMLButtonElement>("chapter-next")
     private var shownChapter = 0
-    private val levelButtons by lazy {
+    private val levelButtons =
         List(Campaign.chapters.maxOf { it.levels.size }) { slot ->
             (document.createElement("button") as HTMLButtonElement).apply {
                 type = "button"
@@ -107,11 +107,9 @@ private class BrowserGame(
                 levelOptions.appendChild(this)
             }
         }
-    }
 
-    private val replay = devParams?.get("replay")?.let(::BrowserReplay)
     private var tutorial: FlightTutorial? = null
-    private val core: GameCore get() = replay?.core ?: tutorial?.core ?: game
+    private val core: GameCore get() = tutorial?.core ?: game
     private val audio = BrowserAudio()
     private var soundOn = readSetting("sound") != "false"
     private var vibrationOn = readSetting("vibration") != "false"
@@ -128,13 +126,11 @@ private class BrowserGame(
     private var layout = ScreenLayout.forSize(width, height)
 
     init {
-        if (replay == null) installGameControls()
+        installGameControls()
         window.addEventListener("resize", { resize() })
         resize()
-        if (replay == null) {
-            syncInterface()
-            applyDevShortcuts()
-        }
+        syncInterface()
+        applyDevShortcuts()
         scheduleFrame()
     }
 
@@ -203,7 +199,7 @@ private class BrowserGame(
                 // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird, and `&enraged` enrages it.
                 val name = params.get("boss").orEmpty().lowercase()
                 val kind =
-                    BossKind.entries.firstOrNull { name.isNotEmpty() && sessionName(it).lowercase().contains(name) }
+                    BossKind.entries.firstOrNull { name.isNotEmpty() && shortcutName(it).contains(name) }
                         ?: BossKind.entries.first()
                 val opener = if (params.has("enraged") && kind is EnrageableBoss) OpeningBoss.Enraged(kind) else OpeningBoss.Calm(kind)
                 game = GameCore(GameMode.Endless(opener = opener)).apply { best = savedBest }
@@ -240,24 +236,22 @@ private class BrowserGame(
             lastFrame = now
             if (!pageIsHidden) {
                 ambient += elapsed.toFloat()
-                if (replay?.playing ?: (core.phase == GamePhase.PLAYING)) {
+                if (core.phase == GamePhase.PLAYING) {
                     accumulator += elapsed
                     var steps = 0
-                    while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS && replay?.playing != false) {
-                        if (replay == null) core.update(TIME_STEP.toFloat()) else replay.step()
+                    while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS) {
+                        core.update(TIME_STEP.toFloat())
                         accumulator -= TIME_STEP
                         steps++
                     }
                     if (steps == MAX_FRAME_STEPS) accumulator = 0.0
                 }
-                if (replay == null) {
-                    drainEvents()
-                    if (tutorial?.advance() == true) {
-                        cancelInput()
-                        resetClock()
-                    }
-                    syncInterface()
+                drainEvents()
+                if (tutorial?.advance() == true) {
+                    cancelInput()
+                    resetClock()
                 }
+                syncInterface()
                 renderer.draw(core, ambient, layout, width, height, showHud = tutorial == null)
             }
             scheduleFrame()
@@ -619,14 +613,21 @@ private class BrowserGame(
     }
 }
 
+/** How the `?boss=` shortcut names a bird: "grey_owl", "kestrel", "night_raven"; any part of the name matches. */
+private fun shortcutName(kind: BossKind): String =
+    when (kind) {
+        is CalmBoss -> kind.name
+        is EnrageableBoss -> kind.name
+    }.lowercase()
+
 /** Formats seconds as m:ss.t, such as 1:07.4. */
-internal fun formatTime(seconds: Float): String {
+private fun formatTime(seconds: Float): String {
     val tenths = (seconds * 10).toInt()
     val wholeSeconds = tenths / 10
     return "${wholeSeconds / 60}:${(wholeSeconds % 60).toString().padStart(2, '0')}.${tenths % 10}"
 }
 
-internal inline fun <reified T : HTMLElement> element(id: String): T = document.getElementById(id) as T
+private inline fun <reified T : HTMLElement> element(id: String): T = document.getElementById(id) as T
 
 private fun readSetting(key: String): String? =
     try {
