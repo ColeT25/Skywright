@@ -63,7 +63,7 @@ internal class BrowserRenderer(
         )
         ctx.translate(layout.offsetX.toDouble(), layout.offsetY.toDouble())
         ctx.scale(layout.scale.toDouble(), layout.scale.toDouble())
-        val boss = core.boss
+        val boss = core.world.boss
         val fury = boss?.fury ?: 0f
         if (boss?.state == BossState.ENRAGE) {
             // The roar shakes the whole sky.
@@ -71,18 +71,18 @@ internal class BrowserRenderer(
         }
 
         drawSky(ambient, Sunrise.progress(core), layout, fury)
-        drawHorizon(ambient, core.distanceTravelled, layout)
+        drawHorizon(ambient, core.world.distanceTravelled, layout)
 
         // Wide screens show more scenery while preserving the original wall lookahead.
         ctx.save()
         ctx.beginPath()
         ctx.rect(0.0, layout.top.toDouble(), GameCore.WIDTH.toDouble(), (layout.bottom - layout.top).toDouble())
         ctx.clip()
-        core.gusts.forEach { drawWindGust(it, ambient) }
-        core.walls.forEach { drawWall(core, it, ambient) }
-        core.boss?.let { drawBoss(it, ambient) }
+        core.world.gusts.forEach { drawWindGust(it, ambient) }
+        core.world.walls.forEach { drawWall(core, it, ambient) }
+        core.world.boss?.let { drawBoss(it, ambient) }
         drawGuideAndPulses(core, ambient)
-        core.sparks.forEach { spark ->
+        core.world.sparks.forEach { spark ->
             fill(if (spark.warm) coral else cyan, (spark.life * 300).toInt().coerceIn(0, 255))
             circle(spark.x, spark.y, 1.7f + spark.life * 2f)
         }
@@ -90,7 +90,7 @@ internal class BrowserRenderer(
         ctx.restore()
         if (fury > 0f) drawFuryPulse(ambient, fury, layout)
 
-        if (showHud && core.phase == GamePhase.PLAYING) {
+        if (showHud && core.world.phase == GamePhase.PLAYING) {
             ctx.translate(0.0, layout.hudShift.toDouble())
             drawHud(core, ambient)
         }
@@ -296,10 +296,10 @@ internal class BrowserRenderer(
         core: GameCore,
         ambient: Float,
     ) {
-        if (core.gliding && core.phase == GamePhase.PLAYING) {
-            val targetX = core.aimX()
-            val ready = core.canFire()
-            val aligned = core.aimAligned()
+        if (core.world.moth.gliding && core.world.phase == GamePhase.PLAYING) {
+            val targetX = core.world.aimX()
+            val ready = core.world.canFire()
+            val aligned = core.world.aimAligned()
             val aimColor =
                 if (!ready) {
                     cream
@@ -311,17 +311,17 @@ internal class BrowserRenderer(
             val aimAlpha = if (ready) 195 else 70
             val endX = targetX?.coerceAtMost(350f) ?: 346f
             stroke(aimColor, aimAlpha, 1.5f)
-            dashed(GameCore.BIRD_X + 19f, endX, core.birdY)
+            dashed(GameCore.BIRD_X + 19f, endX, core.world.moth.y)
             if (targetX != null) {
                 stroke(aimColor, aimAlpha, 2.2f)
-                circle(targetX, core.birdY, 7f + sin(ambient * 9f))
+                circle(targetX, core.world.moth.y, 7f + sin(ambient * 9f))
             }
         }
-        if (core.guideLife > 0f) {
-            stroke(cyan, (core.guideLife * 140).toInt().coerceIn(0, 150), 1f)
-            line(GameCore.BIRD_X, core.guideY, 360f, core.guideY)
+        if (core.world.guideLife > 0f) {
+            stroke(cyan, (core.world.guideLife * 140).toInt().coerceIn(0, 150), 1f)
+            line(GameCore.BIRD_X, core.world.guideY, 360f, core.world.guideY)
         }
-        core.pulses.forEach { pulse ->
+        core.world.pulses.forEach { pulse ->
             stroke(cyan, 140, 1.5f)
             line(GameCore.BIRD_X + 13f, pulse.y, pulse.x, pulse.y)
             stroke(cyan, 230, 2.2f)
@@ -534,13 +534,13 @@ internal class BrowserRenderer(
         core: GameCore,
         ambient: Float,
     ) {
-        val y = core.birdY + if (core.phase == GamePhase.READY) sin(ambient * 2f) * 6f else 0f
+        val y = core.world.moth.y + if (core.world.phase == GamePhase.READY) sin(ambient * 2f) * 6f else 0f
         ctx.save()
         ctx.translate(GameCore.BIRD_X.toDouble(), y.toDouble())
-        val tilt = (core.birdVy / 430f * 24f + if (core.gliding) 8f else 0f).coerceIn(-23f, 35f)
+        val tilt = (core.world.moth.vy / 430f * 24f + if (core.world.moth.gliding) 8f else 0f).coerceIn(-23f, 35f)
         ctx.rotate(tilt * PI / 180.0)
-        val flutter = if (core.gliding) sin(ambient * 4f) else sin(ambient * 22f) * 5f
-        val wingSpan = if (core.gliding) 42f else 31f
+        val flutter = if (core.world.moth.gliding) sin(ambient * 4f) else sin(ambient * 22f) * 5f
+        val wingSpan = if (core.world.moth.gliding) 42f else 31f
         fill(cyan, 33)
         circle(0f, 0f, 25f)
         fill(cream)
@@ -566,7 +566,7 @@ internal class BrowserRenderer(
         val mode = core.mode
         when (mode) {
             GameMode.BossRush -> {
-                val seconds = core.elapsed.toInt()
+                val seconds = core.world.elapsed.toInt()
                 label("RUSH", 47f, 22f, 10f, coral, bodyFace)
                 label("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 47f, 43f, 17f, cream, titleFace)
             }
@@ -582,14 +582,14 @@ internal class BrowserRenderer(
             }
             is GameMode.Practice -> label("PRACTICE", 47f, 22f, 10f, cyan, bodyFace)
         }
-        val boss = core.boss
+        val boss = core.world.boss
         if (boss == null) {
             val score =
                 when (mode) {
-                    GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size}"
-                    is GameMode.Endless -> "${core.score}"
-                    is GameMode.Level -> "${core.score}/${mode.level.wallCount}"
-                    is GameMode.Practice -> "${core.score}"
+                    GameMode.BossRush -> "${core.world.bossesDefeated}/${BossKind.entries.size}"
+                    is GameMode.Endless -> "${core.world.score}"
+                    is GameMode.Level -> "${core.world.score}/${mode.level.wallCount}"
+                    is GameMode.Practice -> "${core.world.score}"
                 }
             label(score, 180f, 35f, 29f, cream, titleFace)
         } else {
@@ -617,16 +617,16 @@ internal class BrowserRenderer(
         roundRect(108f, 47f, 272f, 52f, 3f)
         fill(gold)
         roundRect(108f, 47f, 108f + 164f * core.dawnProgress(), 52f, 3f)
-        if (core.phase == GamePhase.PLAYING) {
+        if (core.world.phase == GamePhase.PLAYING) {
             val burstLabel =
                 when {
-                    core.pulses.isNotEmpty() -> "GUST IN FLIGHT"
-                    core.shotCooldown > 0f -> "GUST RECHARGING"
-                    core.gliding && core.canFire() -> "RELEASE TO FIRE"
-                    core.gliding -> "GLIDING"
+                    core.world.pulses.isNotEmpty() -> "GUST IN FLIGHT"
+                    core.world.moth.shotCooldown > 0f -> "GUST RECHARGING"
+                    core.world.moth.gliding && core.world.canFire() -> "RELEASE TO FIRE"
+                    core.world.moth.gliding -> "GLIDING"
                     else -> "GUST READY"
                 }
-            val charged = core.shotCooldown <= 0f && core.pulses.isEmpty()
+            val charged = core.world.moth.shotCooldown <= 0f && core.world.pulses.isEmpty()
             label(burstLabel, 180f, 72f, 10f, if (charged) cyan else cream, bodyFace)
             fill(cream, 45)
             roundRect(133f, 77f, 227f, 80f, 2f)
@@ -634,7 +634,7 @@ internal class BrowserRenderer(
             roundRect(
                 133f,
                 77f,
-                133f + 94f * (1f - core.shotCooldown / GameCore.SHOT_COOLDOWN).coerceIn(0f, 1f),
+                133f + 94f * (1f - core.world.moth.shotCooldown / GameCore.SHOT_COOLDOWN).coerceIn(0f, 1f),
                 80f,
                 2f,
             )

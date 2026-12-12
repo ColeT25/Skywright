@@ -26,7 +26,7 @@ class SunriseTest {
             }
         val (core, heights) = fly("1-1", inputs)
 
-        assertEquals(GamePhase.WON, core.phase)
+        assertEquals(GamePhase.WON, core.world.phase)
         assertEquals(690f, heights.first())
         assertEquals(180f, heights.last())
         assertTrue(heights.zipWithNext().count { (before, after) -> after < before } > 100, "The sun climbs through the flight")
@@ -36,7 +36,7 @@ class SunriseTest {
     @Test fun greyOwlSunriseStaysContinuousThroughTheBossesDefeat() {
         val (core, heights) = fly("1-5", OWL_WIN)
 
-        assertEquals(GamePhase.WON, core.phase)
+        assertEquals(GamePhase.WON, core.world.phase)
         assertEquals(690f, heights.first())
         assertEquals(180f, heights.last())
         // The walls, the boss's entrance, and each hit share one continuous arc.
@@ -47,7 +47,7 @@ class SunriseTest {
     @Test fun greyOwlsFirstHitEasesTheSunPartWayToItsNextMilestone() {
         val (core, heights) = fly("1-5", OWL_WIN, ticks = 465)
 
-        assertEquals(2, core.score)
+        assertEquals(2, core.world.score)
         assertTrue(heights.last() in 390f..480f, "${heights.last()}")
     }
 
@@ -82,7 +82,7 @@ class SunriseTest {
                     core.endPress((tick - heldSince) / 60f)
                 }
             }
-            if (core.phase != GamePhase.PLAYING) break
+            if (core.world.phase != GamePhase.PLAYING) break
             core.update(1f / 60f)
             heights += sunY(core)
         }

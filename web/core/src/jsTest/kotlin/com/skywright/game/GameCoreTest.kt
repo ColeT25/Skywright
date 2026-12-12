@@ -17,19 +17,23 @@ class GameCoreTest {
             }
         val game = GameCore(GameMode.Endless(sunrise = 60), 0, 300f) { alwaysGustAndDrift }
         game.start()
-        assertEquals(180f, game.elapsed)
+        assertEquals(180f, game.world.elapsed)
         assertEquals(120, game.secondsToDawn())
         assertEquals(170f, game.wallSpeed())
-        assertEquals(0, game.score)
-        assertTrue(game.nextBossAt >= game.elapsed + GameCore.BOSS_MIN_INTERVAL)
-        val first = game.walls.first()
+        assertEquals(0, game.world.score)
+        assertTrue(game.world.nextBossAt >= game.world.elapsed + GameCore.BOSS_MIN_INTERVAL)
+        val first = game.world.walls.first()
         assertEquals(164f - 32f * 0.60f, game.gapHeight(first))
         assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
         assertTrue(first.driftAmplitude > 0f)
-        assertTrue(game.gusts.first().x < first.x)
+        assertTrue(
+            game.world.gusts
+                .first()
+                .x < first.x,
+        )
         game.update(1f / 60f)
-        assertTrue(game.elapsed > 180f)
-        assertEquals(null, game.boss)
+        assertTrue(game.world.elapsed > 180f)
+        assertEquals(null, game.world.boss)
     }
 
     @Test fun anEnragedOpenerMatchesSummoningAndProvokingTheBird() {
@@ -37,7 +41,7 @@ class GameCoreTest {
             GameCore().apply {
                 start()
                 summonBoss(EnrageableBoss.NIGHT_RAVEN)
-                boss?.provoke()
+                world.boss?.provoke()
             }
         val direct = GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)))
         direct.start()
@@ -45,25 +49,25 @@ class GameCoreTest {
             shortcut.update(1f / 60f)
             direct.update(1f / 60f)
         }
-        assertEquals(shortcut.birdY, direct.birdY)
-        assertEquals(shortcut.boss?.state, direct.boss?.state)
-        assertEquals(shortcut.boss?.health, direct.boss?.health)
-        assertEquals(shortcut.boss?.enraged, direct.boss?.enraged)
-        assertEquals(shortcut.boss?.x, direct.boss?.x)
-        assertTrue(direct.walls.isEmpty())
+        assertEquals(shortcut.world.moth.y, direct.world.moth.y)
+        assertEquals(shortcut.world.boss?.state, direct.world.boss?.state)
+        assertEquals(shortcut.world.boss?.health, direct.world.boss?.health)
+        assertEquals(shortcut.world.boss?.enraged, direct.world.boss?.enraged)
+        assertEquals(shortcut.world.boss?.x, direct.world.boss?.x)
+        assertTrue(direct.world.walls.isEmpty())
     }
 
     @Test fun quickTapFlapsWithoutFiring() {
         val game = GameCore()
         game.start()
         repeat(24) { game.update(1f / 60f) }
-        assertTrue(game.birdVy > 0f)
+        assertTrue(game.world.moth.vy > 0f)
         game.takeEvents()
         game.beginPress()
         game.endPress(0.1f)
-        assertTrue(game.pulses.isEmpty())
-        assertEquals(0f, game.shotCooldown, 0.001f)
-        assertEquals(GameCore.FLAP_SPEED, game.birdVy)
+        assertTrue(game.world.pulses.isEmpty())
+        assertEquals(0f, game.world.moth.shotCooldown, 0.001f)
+        assertEquals(GameCore.FLAP_SPEED, game.world.moth.vy)
         assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
     }
 
@@ -72,17 +76,36 @@ class GameCoreTest {
         game.start()
         game.beginPress()
         repeat(12) { game.update(1f / 60f) }
-        assertTrue(game.gliding)
-        val sampled = game.birdY
+        assertTrue(game.world.moth.gliding)
+        val sampled = game.world.moth.y
         game.endPress(0.2f)
-        assertFalse(game.gliding)
-        assertEquals(sampled, game.pulses.single().y, 0.01f)
-        assertTrue(game.shotCooldown > 0f)
+        assertFalse(game.world.moth.gliding)
+        assertEquals(
+            sampled,
+            game.world.pulses
+                .single()
+                .y,
+            0.01f,
+        )
+        assertTrue(game.world.moth.shotCooldown > 0f)
         assertTrue(GameEvent.FIRE in game.takeEvents())
         repeat(25) { game.update(1f / 60f) }
-        assertEquals(game.walls.first().weakCenter, game.walls.first().gapCenter!!, 0.01f)
-        assertNotEquals(sampled, game.walls.first().gapCenter!!)
-        assertNotEquals(sampled, game.birdY)
+        assertEquals(
+            game.world.walls
+                .first()
+                .weakCenter,
+            game.world.walls
+                .first()
+                .gapCenter!!,
+            0.01f,
+        )
+        assertNotEquals(
+            sampled,
+            game.world.walls
+                .first()
+                .gapCenter!!,
+        )
+        assertNotEquals(sampled, game.world.moth.y)
     }
 
     @Test fun burstSparksLeaveTheGameplayRandomStreamUntouched() {
@@ -102,7 +125,7 @@ class GameCoreTest {
         game.endPress(0.2f)
         repeat(25) { game.update(1f / 60f) }
         assertTrue(GameEvent.OPEN in game.takeEvents())
-        assertTrue(game.sparks.isNotEmpty())
+        assertTrue(game.world.sparks.isNotEmpty())
         assertEquals(0, draws)
     }
 
@@ -111,19 +134,19 @@ class GameCoreTest {
         game.start()
         game.beginPress()
         game.endPress(0.2f)
-        assertEquals(1, game.pulses.size)
+        assertEquals(1, game.world.pulses.size)
         game.beginPress()
         game.endPress(0.2f)
-        assertEquals(1, game.pulses.size)
+        assertEquals(1, game.world.pulses.size)
         repeat(25) { game.update(1f / 60f) }
-        val first = game.walls.first()
+        val first = game.world.walls.first()
         val opening = first.gapCenter
         game.beginPress()
         game.endPress(0.2f)
         assertEquals(opening, first.gapCenter)
         assertFalse(first.pulsePending)
-        assertTrue(game.pulses.isEmpty())
-        assertTrue(game.shotCooldown > 0f)
+        assertTrue(game.world.pulses.isEmpty())
+        assertTrue(game.world.moth.shotCooldown > 0f)
     }
 
     @Test fun pausingDuringAGlideCancelsThePendingShot() {
@@ -131,13 +154,13 @@ class GameCoreTest {
         game.start()
         game.beginPress()
         repeat(12) { game.update(1f / 60f) }
-        assertTrue(game.gliding)
+        assertTrue(game.world.moth.gliding)
         game.pause()
         game.endPress(1f)
-        assertFalse(game.gliding)
-        assertTrue(game.pulses.isEmpty())
+        assertFalse(game.world.moth.gliding)
+        assertTrue(game.world.pulses.isEmpty())
         game.resume()
-        assertEquals(GamePhase.PLAYING, game.phase)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
     }
 
     @Test fun glideBuildsWorldSpeedAndReturnsToTheSunrisePaceAfterRelease() {
@@ -145,14 +168,14 @@ class GameCoreTest {
         game.start()
         game.beginPress()
         repeat(40) { game.update(1f / 60f) }
-        assertTrue(game.gliding)
-        assertTrue(game.glideBoost > 0f)
+        assertTrue(game.world.moth.gliding)
+        assertTrue(game.world.moth.glideBoost > 0f)
         assertTrue(game.wallSpeed() > game.baseWallSpeed())
         game.endPress(40f / 60f)
         val boostedSpeed = game.wallSpeed()
         repeat(20) { game.update(1f / 60f) }
         assertTrue(game.wallSpeed() < boostedSpeed)
-        assertEquals(0f, game.glideBoost, 0.001f)
+        assertEquals(0f, game.world.moth.glideBoost, 0.001f)
         assertEquals(game.baseWallSpeed(), game.wallSpeed(), 0.001f)
     }
 
@@ -161,20 +184,20 @@ class GameCoreTest {
         game.start()
         game.beginPress()
         repeat(85) { game.update(1f / 60f) }
-        assertEquals(GamePhase.PLAYING, game.phase)
-        assertTrue(game.gliding)
-        assertEquals(195f, game.birdVy, 0.01f)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
+        assertTrue(game.world.moth.gliding)
+        assertEquals(195f, game.world.moth.vy, 0.01f)
     }
 
     @Test fun windMovesTheMothInItsMarkedDirectionWhileInsideTheStream() {
         fun flight(direction: Int): Float {
             val game = GameCore()
-            game.replaceWalls(Wall(99, 800f))
-            if (direction != 0) game.addGust(WindGust(40f, 112f, direction, 99))
+            game.world.replaceWalls(Wall(99, 800f))
+            if (direction != 0) game.world.addGust(WindGust(40f, 112f, direction, 99))
             game.start()
             repeat(10) { game.update(1f / 60f) }
-            assertEquals(GamePhase.PLAYING, game.phase)
-            return game.birdY
+            assertEquals(GamePhase.PLAYING, game.world.phase)
+            return game.world.moth.y
         }
         val calm = flight(0)
         assertEquals(calm - GameCore.GUST_DRIFT / 6f, flight(-1), 0.01f)
@@ -185,7 +208,7 @@ class GameCoreTest {
         fun pass(direction: Int): List<Float> {
             val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
             game.start()
-            val draft = game.gusts.single { it.direction == direction }
+            val draft = game.world.gusts.single { it.direction == direction }
             return draftPass(game, draft)
         }
 
@@ -200,12 +223,12 @@ class GameCoreTest {
         val step = 1f / 60f
         val up = WindGust(GameCore.BIRD_X - 35f, GameCore.GUST_WIDTH, -1, 0)
         val down = WindGust(up.x, up.width, 1, 0)
-        game.addGust(up)
-        game.addGust(down)
+        game.world.addGust(up)
+        game.world.addGust(down)
         assertEquals(0f, windSpeed(game, step), 0.01f)
         down.strength = 0.5f
         assertEquals(-GameCore.GUST_DRIFT / 2f, windSpeed(game, step), 0.01f)
-        game.addGust(WindGust(up.x, up.width, up.direction, 0))
+        game.world.addGust(WindGust(up.x, up.width, up.direction, 0))
         assertEquals(-GameCore.GUST_DRIFT, windSpeed(game, step), 0.01f)
     }
 
@@ -216,109 +239,136 @@ class GameCoreTest {
             }
         val game = GameCore(GameMode.Endless(), 0, 300f) { alwaysGust }
         game.start()
-        game.walls.last().x = 900f
+        game.world.walls
+            .last()
+            .x = 900f
         game.update(1f / 60f)
         assertEquals(0f, game.gustChance(), 0f)
-        assertTrue(game.gusts.isEmpty())
+        assertTrue(game.world.gusts.isEmpty())
         repeat(1_500) {
-            game.replaceWalls(Wall(99, 1000f, gapCenter = 350f))
-            if (game.birdY > 350f && game.birdVy > 0f) game.flap()
+            game.world.replaceWalls(Wall(99, 1000f, gapCenter = 350f))
+            if (game.world.moth.y > 350f && game.world.moth.vy > 0f) game.flap()
             game.update(1f / 60f)
         }
-        assertEquals(GamePhase.PLAYING, game.phase)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
         assertTrue(game.gustChance() > 0f)
-        game.replaceWalls(Wall(99, 900f, gapCenter = 350f))
+        game.world.replaceWalls(Wall(99, 900f, gapCenter = 350f))
         game.update(1f / 60f)
-        val gust = game.gusts.single()
-        val nextWall = game.walls.single { it.id == gust.nextWallId }
+        val gust = game.world.gusts.single()
+        val nextWall = game.world.walls.single { it.id == gust.nextWallId }
         assertTrue(nextWall.x - (gust.x + gust.width) >= GameCore.GUST_RECOVERY_DISTANCE)
         assertTrue((nextWall.x - gust.x - gust.width) / 250f >= 1.4f)
-        game.walls.last().x = 900f
+        game.world.walls
+            .last()
+            .x = 900f
         game.update(1f / 60f)
-        assertEquals(1, game.gusts.size)
+        assertEquals(1, game.world.gusts.size)
         draftPass(game, gust)
     }
 
     @Test fun aPulseOutsideTheWeakBandDoesNotOpenTheWallAndCanBeRetried() {
         val game = GameCore()
-        game.replaceWalls(Wall(99, 340f, baseCenter = 500f, weakHalfHeight = 30f))
+        game.world.replaceWalls(Wall(99, 340f, baseCenter = 500f, weakHalfHeight = 30f))
         game.start()
         game.beginPress()
         game.endPress(0.2f)
         repeat(25) { game.update(1f / 60f) }
-        assertEquals(null, game.walls.first().gapCenter)
+        assertEquals(
+            null,
+            game.world.walls
+                .first()
+                .gapCenter,
+        )
         assertTrue(GameEvent.MISS in game.takeEvents())
-        assertFalse(game.walls.first().pulsePending)
+        assertFalse(
+            game.world.walls
+                .first()
+                .pulsePending,
+        )
         game.beginPress()
         game.endPress(0.2f)
-        assertTrue(game.pulses.isEmpty())
+        assertTrue(game.world.pulses.isEmpty())
         repeat(30) { game.update(1f / 60f) }
         game.beginPress()
         game.endPress(0.2f)
-        assertEquals(99, game.pulses.single().targetId)
+        assertEquals(
+            99,
+            game.world.pulses
+                .single()
+                .targetId,
+        )
     }
 
     @Test fun pulseThatArrivesAfterWallIsTooCloseCannotSaveBird() {
         val game = GameCore()
-        game.replaceWalls(Wall(99, 109f))
+        game.world.replaceWalls(Wall(99, 109f))
         game.start()
         game.beginPress()
         game.endPress(0.2f)
         game.update(1f / 60f)
-        assertEquals(null, game.walls.first().gapCenter)
-        assertEquals(GamePhase.OVER, game.phase)
+        assertEquals(
+            null,
+            game.world.walls
+                .first()
+                .gapCenter,
+        )
+        assertEquals(GamePhase.OVER, game.world.phase)
     }
 
     @Test fun openGapAllowsPassageAndScoresExactlyOnce() {
         val game = GameCore()
-        game.replaceWalls(Wall(99, 30f, gapCenter = 350f))
+        game.world.replaceWalls(Wall(99, 30f, gapCenter = 350f))
         game.start()
         repeat(3) { game.update(1f / 60f) }
-        assertEquals(GamePhase.PLAYING, game.phase)
-        assertEquals(1, game.score)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
+        assertEquals(1, game.world.score)
     }
 
     @Test fun aFinishedFlightTakesNoMoreInput() {
         val game = GameCore()
         game.start()
-        game.walls.first().x = 20f
-        game.walls.first().gapCenter = 350f
+        game.world.walls
+            .first()
+            .x = 20f
+        game.world.walls
+            .first()
+            .gapCenter = 350f
         game.update(1f / 60f)
-        game.walls[1].x = GameCore.BIRD_X
+        game.world.walls[1].x = GameCore.BIRD_X
         game.update(1f / 60f)
-        assertEquals(GamePhase.OVER, game.phase)
-        assertEquals(1, game.score)
+        assertEquals(GamePhase.OVER, game.world.phase)
+        assertEquals(1, game.world.score)
         game.takeEvents()
 
         game.beginPress()
         game.endPress(0.5f)
 
-        assertEquals(GamePhase.OVER, game.phase, "A new run is a new game, not this one restarted")
-        assertEquals(1, game.score)
+        assertEquals(GamePhase.OVER, game.world.phase, "A new run is a new game, not this one restarted")
+        assertEquals(1, game.world.score)
         assertTrue(game.takeEvents().isEmpty())
         val next = GameCore(game.mode)
-        assertEquals(0, next.score)
-        assertEquals(listOf(340f, 740f, 1140f), next.walls.map { it.x })
+        assertEquals(0, next.world.score)
+        assertEquals(listOf(340f, 740f, 1140f), next.world.walls.map { it.x })
     }
 
     @Test fun eachSeedGivesItsOwnFlight() {
         val first = GameCore(seed = 4)
         assertEquals(4, first.seed)
-        assertEquals(first.nextBossAt, GameCore(seed = 4).nextBossAt, "The same seed plays out the same way")
-        assertNotEquals(first.nextBossAt, GameCore(seed = 5).nextBossAt, "A new seed brings a new flight")
+        assertEquals(first.world.nextBossAt, GameCore(seed = 4).world.nextBossAt, "The same seed plays out the same way")
+        assertNotEquals(first.world.nextBossAt, GameCore(seed = 5).world.nextBossAt, "A new seed brings a new flight")
     }
 
     @Test fun solidWallKillsAndPauseFreezesSimulation() {
         val game = GameCore()
         game.start()
         game.pause()
-        val y = game.birdY
+        val y = game.world.moth.y
         game.update(0.5f)
-        assertEquals(y, game.birdY)
+        assertEquals(y, game.world.moth.y)
         game.resume()
-        game.replaceWalls(Wall(99, 105f))
+        game.world.replaceWalls(Wall(99, 105f))
         game.update(1f / 60f)
-        assertEquals(GamePhase.OVER, game.phase)
+        assertEquals(GamePhase.OVER, game.world.phase)
         assertTrue(GameEvent.HIT in game.takeEvents())
     }
 
@@ -331,13 +381,13 @@ class GameCoreTest {
         repeat(600) { frame ->
             heldFrames = pilot.guide(game, frame, heldFrames)
             game.update(1f / 60f)
-            if (game.phase == GamePhase.OVER && failureState.isEmpty()) {
-                val wall = game.walls.firstOrNull { it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS }
-                failureState = "frame=$frame score=${game.score} y=${game.birdY} wall=$wall"
+            if (game.world.phase == GamePhase.OVER && failureState.isEmpty()) {
+                val wall = game.world.walls.firstOrNull { it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS }
+                failureState = "frame=$frame score=${game.world.score} y=${game.world.moth.y} wall=$wall"
             }
         }
-        assertEquals(GamePhase.PLAYING, game.phase, failureState)
-        assertTrue(game.score >= 3)
+        assertEquals(GamePhase.PLAYING, game.world.phase, failureState)
+        assertTrue(game.world.score >= 3)
     }
 
     @Test fun sunriseCapsTheDifficultyWithoutEndingEndlessFlight() {
@@ -345,8 +395,8 @@ class GameCoreTest {
         assertEquals(110f, game.wallSpeed(), 0.001f)
         game.start()
         repeat(40) { game.update(1f / 60f) }
-        assertEquals(GamePhase.PLAYING, game.phase)
-        assertTrue(game.elapsed > 0.5f)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
+        assertTrue(game.world.elapsed > 0.5f)
         assertEquals(1f, game.dawnProgress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
@@ -361,6 +411,7 @@ class GameCoreTest {
     private fun guidedEndlessFlight(seed: Int): String? {
         val game = GameCore(seed = seed)
         val pilot = TestPilot()
+        val world = game.world
         game.start()
         var failureState: String? = null
         var heldFrames = 0
@@ -370,39 +421,39 @@ class GameCoreTest {
         var firstBossAt: Float? = null
         var bossStartedAt = 0f
         repeat(19_800) { frame ->
-            if (game.phase == GamePhase.PLAYING) {
+            if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
-                val hadBoss = game.boss != null
-                val scoreBefore = game.score
+                val hadBoss = world.boss != null
+                val scoreBefore = world.score
                 game.update(1f / 60f)
-                val boss = game.boss
+                val boss = world.boss
                 if (!hadBoss && boss != null) {
-                    if (firstBossAt == null) firstBossAt = game.elapsed
-                    bossStartedAt = game.elapsed
-                    assertTrue(game.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
+                    if (firstBossAt == null) firstBossAt = world.elapsed
+                    bossStartedAt = world.elapsed
+                    assertTrue(world.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
                 }
-                if (boss != null) assertEquals(bossStartedAt, game.elapsed, "The dawn clock waits during a fight")
+                if (boss != null) assertEquals(bossStartedAt, world.elapsed, "The dawn clock waits during a fight")
                 if (hadBoss && boss == null) {
-                    assertEquals(scoreBefore + GameCore.BOSS_BONUS, game.score)
-                    assertTrue(game.nextBossAt - game.elapsed in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+                    assertEquals(scoreBefore + GameCore.BOSS_BONUS, world.score)
+                    assertTrue(world.nextBossAt - world.elapsed in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
-                if (firstDriftAt == null && game.walls.any { it.driftAmplitude > 0f }) firstDriftAt = game.elapsed
-                if (sunriseScore == null && game.dawnProgress() == 1f) sunriseScore = game.score
-                game.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
-                if (game.phase == GamePhase.OVER) {
+                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.elapsed
+                if (sunriseScore == null && game.dawnProgress() == 1f) sunriseScore = world.score
+                world.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
+                if (world.phase == GamePhase.OVER) {
                     failureState =
-                        "frame=$frame score=${game.score} y=${game.birdY} vy=${game.birdVy} held=$heldFrames cooldown=${game.shotCooldown} target=${game.targetWall()} wall=${game.walls.firstOrNull()}"
+                        "frame=$frame score=${world.score} y=${world.moth.y} vy=${world.moth.vy} held=$heldFrames cooldown=${world.moth.shotCooldown} target=${world.targetWall()} wall=${world.walls.firstOrNull()}"
                 }
             }
         }
         if (failureState != null) return failureState
-        assertTrue(game.score > checkNotNull(sunriseScore))
+        assertTrue(world.score > checkNotNull(sunriseScore))
         assertTrue(encounteredGusts.isNotEmpty(), "The route must exercise wind, not just ordinary walls")
         assertEquals(0.16f, game.gustChance(), 0.001f)
         assertTrue(checkNotNull(firstDriftAt) >= 60f, "Drifting bands wait for the first minute")
         // Walls already in flight clear out before the boss arrives, which takes a few seconds.
         assertTrue(checkNotNull(firstBossAt) in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL + 10f, "$firstBossAt")
-        assertTrue(game.bossesDefeated >= 1)
+        assertTrue(world.bossesDefeated >= 1)
         return null
     }
 
@@ -433,27 +484,32 @@ class GameCoreTest {
         val game = GameCore()
         game.start()
         game.summonBoss()
-        assertTrue(game.walls.isEmpty())
-        val boss = checkNotNull(game.boss)
-        assertFalse(game.canFire(), "The boss is still off screen")
-        assertEquals(null, game.aimX())
+        assertTrue(game.world.walls.isEmpty())
+        val boss = checkNotNull(game.world.boss)
+        assertFalse(game.world.canFire(), "The boss is still off screen")
+        assertEquals(null, game.world.aimX())
         repeat(80) {
-            if (game.birdY > 350f && game.birdVy > 0f) game.flap()
+            if (game.world.moth.y > 350f && game.world.moth.vy > 0f) game.flap()
             game.update(1f / 60f)
         }
         assertEquals(BossState.HOVER, boss.state)
-        assertTrue(game.canFire())
-        assertEquals(boss.x - boss.radius, game.aimX())
-        assertEquals(boss.aligned(game.birdY), game.aimAligned())
+        assertTrue(game.world.canFire())
+        assertEquals(boss.x - boss.radius, game.world.aimX())
+        assertEquals(boss.aligned(game.world.moth.y), game.world.aimAligned())
         game.summonBoss()
-        assertEquals(boss, game.boss, "Summoning again keeps the current fight")
+        assertEquals(boss, game.world.boss, "Summoning again keeps the current fight")
 
         game.beginPress()
         game.endPress(GameCore.HOLD_SECONDS)
-        assertEquals(GameCore.BOSS_TARGET, game.pulses.single().targetId)
+        assertEquals(
+            GameCore.BOSS_TARGET,
+            game.world.pulses
+                .single()
+                .targetId,
+        )
         game.takeEvents()
         repeat(40) { game.update(1f / 60f) }
-        assertTrue(game.pulses.isEmpty())
+        assertTrue(game.world.pulses.isEmpty())
         val events = game.takeEvents()
         assertTrue(GameEvent.MISS in events || GameEvent.BOSS_HIT in events)
     }
@@ -463,13 +519,13 @@ class GameCoreTest {
         game.start()
         game.summonBoss()
         repeat(1_200) {
-            if (game.phase == GamePhase.PLAYING) {
-                if (game.birdY > 300f && game.birdVy > 0f) game.flap()
+            if (game.world.phase == GamePhase.PLAYING) {
+                if (game.world.moth.y > 300f && game.world.moth.vy > 0f) game.flap()
                 game.update(1f / 60f)
             }
         }
-        assertEquals(GamePhase.OVER, game.phase)
-        assertEquals(BossState.SWOOP, game.boss?.state)
+        assertEquals(GamePhase.OVER, game.world.phase)
+        assertEquals(BossState.SWOOP, game.world.boss?.state)
         assertTrue(GameEvent.HIT in game.takeEvents())
     }
 
@@ -507,36 +563,37 @@ class GameCoreTest {
     private fun guidedBossRush(seed: Int): String? {
         val game = GameCore(GameMode.BossRush, seed)
         val pilot = TestPilot()
-        assertTrue(game.walls.isEmpty())
+        val world = game.world
+        assertTrue(world.walls.isEmpty())
         game.start()
         game.summonBoss()
-        assertEquals(null, game.boss, "Boss rush brings its own birds")
+        assertEquals(null, world.boss, "Boss rush brings its own birds")
         var heldFrames = 0
         val order = mutableListOf<BossKind>()
         var failureState: String? = null
         val trace = ArrayDeque<String>()
         repeat(12_000) { frame ->
-            if (game.phase == GamePhase.PLAYING) {
+            if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
-                val before = game.elapsed
+                val before = world.elapsed
                 game.update(1f / 60f)
-                trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/${game.activeGust()?.direction}")
+                trace.addLast("${world.moth.y.toInt()}/${world.moth.vy.toInt()}/${world.boss?.state}/${world.activeGust()?.direction}")
                 if (trace.size > 90) trace.removeFirst()
-                assertTrue(game.elapsed > before, "The rush clock never stops")
-                game.boss?.kind?.let { if (order.lastOrNull() != it) order += it }
-                if (game.phase == GamePhase.OVER) {
-                    val boss = game.boss
+                assertTrue(world.elapsed > before, "The rush clock never stops")
+                world.boss?.kind?.let { if (order.lastOrNull() != it) order += it }
+                if (world.phase == GamePhase.OVER) {
+                    val boss = world.boss
                     failureState =
-                        "frame=$frame y=${game.birdY} boss=${boss?.kind} ${boss?.state} at ${boss?.y} " +
+                        "frame=$frame y=${world.moth.y} boss=${boss?.kind} ${boss?.state} at ${boss?.y} " +
                         "shots=${boss?.shots?.map { "${it.x},${it.y}" }} gap=${boss?.volleyGap} trace=$trace"
                 }
             }
         }
-        if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
+        if (world.phase != GamePhase.WON) return failureState ?: "still flying: ${world.phase}"
         assertEquals(BossKind.entries.toList(), order.toList())
-        assertEquals(3, game.score)
+        assertEquals(3, world.score)
         assertEquals(1f, game.dawnProgress())
-        assertTrue(game.walls.isEmpty())
+        assertTrue(world.walls.isEmpty())
         assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
         return null
     }
@@ -556,12 +613,12 @@ class GameCoreTest {
             game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
             game.start()
             repeat(120) { tick ->
-                if (game.gusts.isEmpty()) {
+                if (game.world.gusts.isEmpty()) {
                     if (tick > 0 && tick % 37 == 0) game.flap()
                     game.update(1f / 60f)
                 }
             }
-            val draft = game.gusts.single()
+            val draft = game.world.gusts.single()
             assertEquals(direction, draft.direction)
             draftPass(game, draft)
         }
@@ -572,56 +629,56 @@ class GameCoreTest {
         game.start()
         game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
         val draft = WindGust(GameCore.BIRD_X - 20f, 400f, 1, 0)
-        game.addGust(draft)
+        game.world.addGust(draft)
         game.update(1f / 60f)
         assertFalse(draft.dispersing)
         assertEquals(1f, draft.strength)
-        checkNotNull(game.boss).provoke()
+        checkNotNull(game.world.boss).provoke()
         game.update(1f / 60f)
         assertTrue(draft.dispersing)
         game.update(1f / 60f)
         assertTrue(draft.strength < 1f)
         assertEquals(GameCore.GUST_DRIFT * draft.strength, windSpeed(game, 1f / 60f), 0.01f)
         repeat((GameCore.GUST_DISPERSE_SECONDS * 60).toInt() + 2) {
-            if (game.birdY > 300f && game.birdVy > 0f) game.flap()
+            if (game.world.moth.y > 300f && game.world.moth.vy > 0f) game.flap()
             game.update(1f / 60f)
         }
-        assertFalse(draft in game.gusts, "The draft is gone once it has faded")
+        assertFalse(draft in game.world.gusts, "The draft is gone once it has faded")
     }
 
     @Test fun practiceFliesExactlyTheGivenWallsAndNeverEnds() {
         val layout = listOf(PracticeWall(260f, 350f, 246f, opened = true), PracticeWall(700f, 300f, 200f))
         val game = GameCore(GameMode.Practice(layout, speed = 90f))
-        assertEquals(listOf(260f, 700f), game.walls.map { it.x })
-        assertEquals(listOf(350f, null), game.walls.map { it.gapCenter }, "Only the opened wall starts open")
-        assertEquals(listOf(246f, 200f), game.walls.map { it.openingHeight })
+        assertEquals(listOf(260f, 700f), game.world.walls.map { it.x })
+        assertEquals(listOf(350f, null), game.world.walls.map { it.gapCenter }, "Only the opened wall starts open")
+        assertEquals(listOf(246f, 200f), game.world.walls.map { it.openingHeight })
         game.start()
         game.summonBoss()
-        assertEquals(null, game.boss, "Practice has no birds")
+        assertEquals(null, game.world.boss, "Practice has no birds")
         // Hold the moth in the open doorway past the first wall, before the closed second one arrives.
         repeat(300) {
-            if (game.birdY > 360f && game.birdVy > 0f) game.flap()
+            if (game.world.moth.y > 360f && game.world.moth.vy > 0f) game.flap()
             game.update(1f / 60f)
         }
-        assertEquals(1, game.score)
-        assertEquals(GamePhase.PLAYING, game.phase, "Clearing a practice wall does not win")
+        assertEquals(1, game.world.score)
+        assertEquals(GamePhase.PLAYING, game.world.phase, "Clearing a practice wall does not win")
         assertEquals(90f, game.baseWallSpeed())
         assertEquals(0f, game.dawnProgress(), "The sky stays at dusk")
-        assertTrue(game.walls.size <= layout.size && game.gusts.isEmpty(), "Nothing new is spawned")
+        assertTrue(game.world.walls.size <= layout.size && game.world.gusts.isEmpty(), "Nothing new is spawned")
     }
 
     @Test fun summoningIsOnlyForEndless() {
         val game = GameCore(GameMode.Level(Campaign.levels.first()))
         game.summonBoss()
-        assertEquals(null, game.boss)
-        assertEquals(6, game.walls.size)
+        assertEquals(null, game.world.boss)
+        assertEquals(6, game.world.walls.size)
     }
 
     @Test fun driftingBandsSwayAndTheDoorwayOpensWhereTheBandWas() {
         val game = GameCore()
         game.start()
         val wall = Wall(99, 300f, baseCenter = 350f, weakHalfHeight = 200f, driftAmplitude = 40f)
-        game.replaceWalls(wall)
+        game.world.replaceWalls(wall)
         assertEquals(350f, wall.weakCenter)
         game.update(0.25f)
         val swayed = wall.weakCenter
@@ -651,55 +708,56 @@ class GameCoreTest {
     ): String? {
         val game = GameCore(GameMode.Level(level), seed)
         val pilot = TestPilot()
+        val world = game.world
         game.start()
         var heldFrames = 0
         var failureState: String? = null
         var bossArrivedAtScore: Int? = null
         val trace = ArrayDeque<String>()
         repeat(6_000) { frame ->
-            if (game.phase == GamePhase.PLAYING) {
+            if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
                 game.update(1f / 60f)
-                trace.addLast("${game.birdY.toInt()}/${game.birdVy.toInt()}/${game.boss?.state}/$heldFrames")
+                trace.addLast("${world.moth.y.toInt()}/${world.moth.vy.toInt()}/${world.boss?.state}/$heldFrames")
                 if (trace.size > 70) trace.removeFirst()
-                if (bossArrivedAtScore == null && game.boss != null) bossArrivedAtScore = game.score
-                if (game.phase == GamePhase.OVER) {
+                if (bossArrivedAtScore == null && world.boss != null) bossArrivedAtScore = world.score
+                if (world.phase == GamePhase.OVER) {
                     failureState =
-                        "$level frame=$frame score=${game.score} y=${game.birdY} wall=${game.walls.firstOrNull()} " +
-                        "vy=${game.birdVy} gliding=${game.gliding} held=$heldFrames " +
-                        "boss=${game.boss?.state}@${game.boss?.y} t=${game.boss?.stateTime} lane=${game.boss?.targetY} " +
-                        "enraged=${game.boss?.enraged} shots=${game.boss?.shots?.map { "${it.x},${it.y}" }} trace=$trace"
+                        "$level frame=$frame score=${world.score} y=${world.moth.y} wall=${world.walls.firstOrNull()} " +
+                        "vy=${world.moth.vy} gliding=${world.moth.gliding} held=$heldFrames " +
+                        "boss=${world.boss?.state}@${world.boss?.y} t=${world.boss?.stateTime} lane=${world.boss?.targetY} " +
+                        "enraged=${world.boss?.enraged} shots=${world.boss?.shots?.map { "${it.x},${it.y}" }} trace=$trace"
                 }
             }
         }
-        if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
-        assertEquals(level.wallCount, game.score)
+        if (world.phase != GamePhase.WON) return failureState ?: "still flying: ${world.phase}"
+        assertEquals(level.wallCount, world.score)
         assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
         assertEquals(1f, game.dawnProgress(), 0.001f)
         if (level.boss == null) {
             assertEquals(null, bossArrivedAtScore)
         } else {
             assertEquals(level.wallCount, bossArrivedAtScore, "$level boss waits for the last wall")
-            assertEquals(1, game.bossesDefeated)
-            assertEquals(null, game.boss)
+            assertEquals(1, world.bossesDefeated)
+            assertEquals(null, world.boss)
         }
         return null
     }
 
     @Test fun aNewGameOfALevelLaysOutTheSameAuthoredWallsAndBothWindDirections() {
         val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
-        val initialWalls = game.walls.map { it.toString() }
-        val initialGusts = game.gusts.map { it.toString() }
-        assertEquals(listOf(-1, 1), game.gusts.map { it.direction })
+        val initialWalls = game.world.walls.map { it.toString() }
+        val initialGusts = game.world.gusts.map { it.toString() }
+        assertEquals(listOf(-1, 1), game.world.gusts.map { it.direction })
         game.start()
         repeat(90) { game.update(1f / 60f) }
-        assertEquals(GamePhase.OVER, game.phase)
+        assertEquals(GamePhase.OVER, game.world.phase)
 
         val retry = GameCore(game.mode)
 
-        assertEquals(initialWalls, retry.walls.map { it.toString() })
-        assertEquals(initialGusts, retry.gusts.map { it.toString() })
-        assertEquals(0, retry.score)
+        assertEquals(initialWalls, retry.world.walls.map { it.toString() })
+        assertEquals(initialGusts, retry.world.gusts.map { it.toString() })
+        assertEquals(0, retry.world.score)
     }
 
     /** Fly a real draft from approach to clear air, starting just before its leading edge. */
@@ -714,7 +772,7 @@ class GameCoreTest {
             List(90) { tick ->
                 if (tick % 37 == 0) game.flap()
                 val wind = windSpeed(game, step) * draft.direction
-                assertTrue(game.birdY in (GameCore.TOP + GameCore.BIRD_RADIUS + 1f)..(GameCore.BOTTOM - GameCore.BIRD_RADIUS - 1f))
+                assertTrue(game.world.moth.y in (GameCore.TOP + GameCore.BIRD_RADIUS + 1f)..(GameCore.BOTTOM - GameCore.BIRD_RADIUS - 1f))
                 wind
             }
         assertEquals(0f, push.first(), 0.01f, "Calm before the draft")
@@ -733,8 +791,8 @@ class GameCoreTest {
         game: GameCore,
         step: Float,
     ): Float {
-        val before = game.birdY
+        val before = game.world.moth.y
         game.update(step)
-        return (game.birdY - before) / step - game.birdVy
+        return (game.world.moth.y - before) / step - game.world.moth.vy
     }
 }

@@ -334,7 +334,7 @@ class AgentCliTest {
         var sawCharge = false
         // Twenty seconds covers the owl's arrival, a dive, and a blast.
         repeat(400) {
-            if (run.core.birdY > 360f) run.perform(Command.Flap)
+            if (run.core.world.moth.y > 360f) run.perform(Command.Flap)
             run.perform(Command.Wait(3))
             val state = JSON.parse<dynamic>(observe(run))
             if (state.boss?.diveLane != null) sawDiveLane = true

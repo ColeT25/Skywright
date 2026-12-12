@@ -33,51 +33,58 @@ fun observe(
             is GameMode.Endless -> "Endless (seed ${setup.seed})"
         }
     fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
-    fields["phase"] = outcome(core.phase)
+    fields["phase"] = outcome(core.world.phase)
     fields["timeMs"] = flightTimeMs(run)
     fields["events"] = run.lastMoveEvents.map { it.name.lowercase() }
     fields["score"] =
         when (mode) {
-            GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"
-            is GameMode.Level -> "${core.score}/${mode.level.wallCount} walls"
-            is GameMode.Endless -> "${core.score}"
+            GameMode.BossRush -> "${core.world.bossesDefeated}/${BossKind.entries.size} bosses"
+            is GameMode.Level -> "${core.world.score}/${mode.level.wallCount} walls"
+            is GameMode.Endless -> "${core.world.score}"
         }
     if (mode is GameMode.Endless) fields["sunrise"] = percent(core.dawnProgress())
     fields["moth"] =
         linkedMapOf(
             "x" to GameCore.BIRD_X,
-            "y" to core.birdY,
-            "vy" to core.birdVy,
+            "y" to core.world.moth.y,
+            "vy" to core.world.moth.vy,
             "radius" to GameCore.BIRD_RADIUS,
             "held" to run.holding,
-            "gliding" to core.gliding,
+            "gliding" to core.world.moth.gliding,
         )
     fields["gust"] =
         when {
-            core.pulses.isNotEmpty() -> core.pulses.first().let { linkedMapOf("status" to "in flight", "x" to it.x, "y" to it.y) }
-            core.shotCooldown > 0f ->
-                linkedMapOf("status" to "recharging", "charged" to percent(1f - core.shotCooldown / GameCore.SHOT_COOLDOWN))
+            core.world.pulses.isNotEmpty() ->
+                core.world.pulses.first().let {
+                    linkedMapOf(
+                        "status" to "in flight",
+                        "x" to it.x,
+                        "y" to it.y,
+                    )
+                }
+            core.world.moth.shotCooldown > 0f ->
+                linkedMapOf("status" to "recharging", "charged" to percent(1f - core.world.moth.shotCooldown / GameCore.SHOT_COOLDOWN))
             else -> linkedMapOf("status" to "ready")
         }
     // The aiming line only appears while gliding.
-    if (core.gliding && core.phase == GamePhase.PLAYING) {
+    if (core.world.moth.gliding && core.world.phase == GamePhase.PLAYING) {
         fields["aim"] =
             linkedMapOf(
                 "target" to (
-                    if (core.targetWall() != null) {
+                    if (core.world.targetWall() != null) {
                         "wall"
-                    } else if (core.bossTarget() != null) {
+                    } else if (core.world.bossTarget() != null) {
                         "boss"
                     } else {
                         "none"
                     }
                 ),
-                "aligned" to (core.canFire() && core.aimAligned()),
+                "aligned" to (core.world.canFire() && core.world.aimAligned()),
             )
     }
     fields["sky"] = linkedMapOf("top" to GameCore.TOP, "bottom" to GameCore.BOTTOM, "width" to GameCore.WIDTH, "scroll" to core.wallSpeed())
     fields["walls"] =
-        core.walls.filter { it.x < GameCore.WIDTH && it.x + GameCore.WALL_WIDTH > 0f }.map { wall ->
+        core.world.walls.filter { it.x < GameCore.WIDTH && it.x + GameCore.WALL_WIDTH > 0f }.map { wall ->
             val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to GameCore.WALL_WIDTH)
             val gap = wall.gapCenter
             if (gap == null) {
@@ -94,7 +101,7 @@ fun observe(
             entry
         }
     fields["drafts"] =
-        core.gusts.filter { it.x < GameCore.WIDTH && it.x + it.width > 0f }.map {
+        core.world.gusts.filter { it.x < GameCore.WIDTH && it.x + it.width > 0f }.map {
             linkedMapOf(
                 "x" to it.x,
                 "width" to it.width,
@@ -110,7 +117,7 @@ fun observe(
                 "strength" to percent(it.strength),
             )
         }
-    fields["boss"] = core.boss?.let { describeBoss(it, compact) }
+    fields["boss"] = core.world.boss?.let { describeBoss(it, compact) }
     if (compact) {
         for (key in listOf("events", "walls", "drafts")) {
             if ((fields[key] as List<*>).isEmpty()) fields.remove(key)
@@ -128,7 +135,7 @@ internal fun summarize(
     val fields =
         linkedMapOf<String, Any?>(
             "flight" to setup.flight,
-            "outcome" to outcome(run.core.phase),
+            "outcome" to outcome(run.core.world.phase),
             "timeMs" to flightTimeMs(run),
             "commands" to run.commandCount,
             "seed" to setup.seed,
