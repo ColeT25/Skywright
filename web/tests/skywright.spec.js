@@ -34,7 +34,7 @@ test("starts, pauses, and resumes with the keyboard", async ({ page }) => {
   await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
 });
 
-test("clears the first wall and keeps the result after visiting the tutorial", async ({
+test("clears the first wall, and leaving the tutorial afterward returns to the menu with the best kept", async ({
   page,
 }) => {
   await startWithHeldSpace(page);
@@ -53,13 +53,15 @@ test("clears the first wall and keeps the result after visiting the tutorial", a
   await expect(
     page.getByRole("heading", { name: "Flap", exact: true }),
   ).toBeVisible();
+  // The tutorial is a game like any other: leaving it goes to the main menu.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
-  await expect(page.locator("#score")).toHaveText("1");
-  await expect(page.locator("#details")).toContainText("Best 1");
+  await expect(page.getByRole("heading", { name: "Skywright" })).toBeVisible();
+  await expect(page.locator("#details")).toHaveText("Endless best 1");
   await expect(tutorial).toBeFocused();
 
-  await page.getByRole("button", { name: "Fly again" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Endless", exact: true })
+    .press("Enter");
   await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
 
   await page.clock.runFor(1600);

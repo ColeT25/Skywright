@@ -19,72 +19,79 @@ internal enum class TutorialCue(
     COMPLETE("Tutorial complete", "Clear the last wall to finish a level. In Endless, every wall earns a point."),
 }
 
-/** Runs practice attempts with the same inputs, physics, and scoring as a regular flight. */
+/**
+ * Guides the player through the lessons. It holds no game of its own: the
+ * browser flies one game at a time, and the tutorial reads that game and hands
+ * back a fresh practice flight whenever a lesson starts or an attempt crashes.
+ */
 internal class FlightTutorial {
     private enum class Lesson { FLAP, AIM, CLEAR, COMPLETE }
 
-    /** The current attempt. Each attempt is a fresh practice flight laid out for its lesson. */
-    var core = GameCore(practiceFor(Lesson.FLAP))
-        private set
     private var lesson = Lesson.FLAP
     private var retry = false
     private var nextLessonAt: Float? = null
 
-    val cue: TutorialCue
-        get() =
-            when (lesson) {
-                Lesson.FLAP -> TutorialCue.FLAP
-                Lesson.AIM ->
-                    when {
-                        core.gliding -> TutorialCue.RELEASE
-                        core.pulses.isNotEmpty() -> TutorialCue.SHOT
-                        retry || core.walls.first().missAge > 0f -> TutorialCue.RETRY_SHOT
-                        else -> TutorialCue.GLIDE
-                    }
-                Lesson.CLEAR -> if (retry) TutorialCue.RETRY_CLEAR else TutorialCue.CLEAR
-                Lesson.COMPLETE -> TutorialCue.COMPLETE
-            }
+    /** The practice flight for the first lesson. */
+    fun start(): GameCore = attempt()
 
-    fun endPress(heldSeconds: Float) {
-        if (lesson == Lesson.FLAP && nextLessonAt == null && !core.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
-            // Let the player see the flap before setting up the next exercise.
-            nextLessonAt = core.elapsed + 0.25f
+    /** What to tell the player about [game] right now. */
+    fun cue(game: GameCore): TutorialCue =
+        when (lesson) {
+            Lesson.FLAP -> TutorialCue.FLAP
+            Lesson.AIM ->
+                when {
+                    game.gliding -> TutorialCue.RELEASE
+                    game.pulses.isNotEmpty() -> TutorialCue.SHOT
+                    retry || game.walls.first().missAge > 0f -> TutorialCue.RETRY_SHOT
+                    else -> TutorialCue.GLIDE
+                }
+            Lesson.CLEAR -> if (retry) TutorialCue.RETRY_CLEAR else TutorialCue.CLEAR
+            Lesson.COMPLETE -> TutorialCue.COMPLETE
         }
-        core.endPress(heldSeconds)
+
+    fun endPress(
+        game: GameCore,
+        heldSeconds: Float,
+    ) {
+        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
+            // Let the player see the flap before setting up the next exercise.
+            nextLessonAt = game.elapsed + 0.25f
+        }
+        game.endPress(heldSeconds)
     }
 
-    /** Returns true when the browser needs to clear held input for a new attempt or lesson. */
-    fun advance(): Boolean =
+    /**
+     * Moves the lesson on after a frame of [game]. Returns the game to fly next when
+     * held input must be cleared: [game] itself, paused between steps, or a fresh
+     * attempt. Returns null when nothing changed.
+     */
+    fun advance(game: GameCore): GameCore? =
         when {
-            lesson == Lesson.COMPLETE -> false
-            lesson == Lesson.CLEAR && core.score > 0 -> {
+            lesson == Lesson.COMPLETE -> null
+            lesson == Lesson.CLEAR && game.score > 0 -> {
                 lesson = Lesson.COMPLETE
-                core.pause()
-                true
+                game.apply { pause() }
             }
-            core.phase == GamePhase.OVER -> {
+            game.phase == GamePhase.OVER -> {
                 retry = true
-                resetAttempt()
-                true
+                attempt()
             }
-            lesson == Lesson.FLAP && nextLessonAt?.let { core.elapsed >= it } == true -> {
+            lesson == Lesson.FLAP && nextLessonAt?.let { game.elapsed >= it } == true -> {
                 lesson = Lesson.AIM
                 retry = false
-                resetAttempt()
-                true
+                attempt()
             }
-            lesson == Lesson.AIM && core.walls.first().gapCenter != null -> {
+            lesson == Lesson.AIM && game.walls.first().gapCenter != null -> {
                 lesson = Lesson.CLEAR
                 retry = false
-                core.pause()
-                true
+                game.apply { pause() }
             }
-            else -> false
+            else -> null
         }
 
-    private fun resetAttempt() {
+    private fun attempt(): GameCore {
         nextLessonAt = null
-        core = GameCore(practiceFor(lesson))
+        return GameCore(practiceFor(lesson))
     }
 
     private companion object {
