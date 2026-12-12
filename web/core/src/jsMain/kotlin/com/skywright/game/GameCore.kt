@@ -90,12 +90,30 @@ data class WindGust(
     }
 }
 
-/** Fixed-step simulation of one [mode], driven by the browser game loop or the agent CLI. */
-class GameCore(
-    val mode: GameMode = GameMode.Endless(),
-    private val random: Random = Random(19),
-    private val dawnSeconds: Float = 300f,
+/**
+ * Fixed-step simulation of one [mode], driven by the browser game loop or the
+ * agent CLI. Each run draws its randomness from its own [seed], so the same
+ * mode, seed and inputs always play out the same way, restarts included.
+ */
+class GameCore internal constructor(
+    val mode: GameMode,
+    seed: Int,
+    private val dawnSeconds: Float,
+    /** Makes a run's random source from its seed. Tests can supply a scripted one. */
+    private val newRandom: (seed: Int) -> Random,
 ) {
+    constructor(
+        mode: GameMode = GameMode.Endless(),
+        seed: Int = DEFAULT_SEED,
+    ) : this(mode, seed, DAWN_SECONDS, { Random(it) })
+
+    /** The current run's seed. */
+    var seed = seed
+        private set
+
+    /** The current run's gameplay random source, made fresh from [seed] for every run. */
+    private var random = newRandom(seed)
+
     // The mode-specific rules below still read these; they move into per-mode rules next.
     private val level = (mode as? GameMode.Level)?.level
     private val bossRush = mode == GameMode.BossRush
@@ -134,6 +152,10 @@ class GameCore(
         const val RUSH_BREATHER = 2.5f
         private const val GUST_LEAD = 82f
         private const val EFFECTS_SEED = 7
+        private const val DAWN_SECONDS = 300f
+
+        /** The seed a flight uses when none is chosen. */
+        const val DEFAULT_SEED = 19
     }
 
     init {
@@ -241,7 +263,10 @@ class GameCore(
 
     fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - elapsed).coerceAtLeast(0f)).toInt()
 
-    fun reset() {
+    /** Sets up a fresh run, from [seed] if given or else from the current one, ready to start. */
+    fun reset(seed: Int = this.seed) {
+        this.seed = seed
+        random = newRandom(seed)
         phase = GamePhase.READY
         birdY = 350f
         birdVy = 0f
@@ -340,8 +365,9 @@ class GameCore(
         flap()
     }
 
-    fun restart() {
-        reset()
+    /** Starts a fresh run at once, from [seed] if given or else from the current one. */
+    fun restart(seed: Int = this.seed) {
+        reset(seed)
         start()
     }
 

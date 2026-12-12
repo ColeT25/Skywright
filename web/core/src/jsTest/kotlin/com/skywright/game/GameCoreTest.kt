@@ -15,7 +15,7 @@ class GameCoreTest {
             object : Random() {
                 override fun nextBits(bitCount: Int) = 0
             }
-        val game = GameCore(GameMode.Endless(sunrise = 60), alwaysGustAndDrift)
+        val game = GameCore(GameMode.Endless(sunrise = 60), 0, 300f) { alwaysGustAndDrift }
         game.start()
         assertEquals(180f, game.elapsed)
         assertEquals(120, game.secondsToDawn())
@@ -95,7 +95,7 @@ class GameCoreTest {
                 }
             }
         // Level walls are authored, so opening one should be the only source of randomness.
-        val game = GameCore(GameMode.Level(Campaign.levels.first()), counting)
+        val game = GameCore(GameMode.Level(Campaign.levels.first()), 0, 300f) { counting }
         game.start()
         game.beginPress()
         repeat(12) { game.update(1f / 60f) }
@@ -214,7 +214,7 @@ class GameCoreTest {
             object : Random() {
                 override fun nextBits(bitCount: Int) = 0
             }
-        val game = GameCore(random = alwaysGust)
+        val game = GameCore(GameMode.Endless(), 0, 300f) { alwaysGust }
         game.start()
         game.walls.last().x = 900f
         game.update(1f / 60f)
@@ -305,6 +305,22 @@ class GameCoreTest {
         assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
     }
 
+    @Test fun aRestartReplaysItsSeedUnlessGivenANewOne() {
+        val game = GameCore(seed = 4)
+        val firstBossAt = game.nextBossAt
+        game.start()
+        repeat(120) { game.update(1f / 60f) }
+
+        game.restart()
+        assertEquals(4, game.seed)
+        assertEquals(firstBossAt, game.nextBossAt, "The same seed plays out the same way")
+
+        game.restart(seed = 5)
+        assertEquals(5, game.seed)
+        assertEquals(GameCore(seed = 5).nextBossAt, game.nextBossAt)
+        assertNotEquals(firstBossAt, game.nextBossAt, "A new seed brings a new flight")
+    }
+
     @Test fun solidWallKillsAndPauseFreezesSimulation() {
         val game = GameCore()
         game.start()
@@ -338,7 +354,7 @@ class GameCoreTest {
     }
 
     @Test fun sunriseCapsTheDifficultyWithoutEndingEndlessFlight() {
-        val game = GameCore(dawnSeconds = 0.5f)
+        val game = GameCore(GameMode.Endless(), GameCore.DEFAULT_SEED, 0.5f) { Random(it) }
         assertEquals(110f, game.wallSpeed(), 0.001f)
         game.start()
         repeat(40) { game.update(1f / 60f) }
@@ -356,7 +372,7 @@ class GameCoreTest {
 
     /** Flies 5.5 minutes of Endless, checking its rules throughout. Returns why the flight failed, or null. */
     private fun guidedEndlessFlight(seed: Int): String? {
-        val game = GameCore(random = Random(seed))
+        val game = GameCore(seed = seed)
         game.start()
         var failureState: String? = null
         var heldFrames = 0
@@ -499,7 +515,7 @@ class GameCoreTest {
 
     /** Flies a boss rush, checking its rules throughout. Returns why the flight failed, or null. */
     private fun guidedBossRush(seed: Int): String? {
-        val game = GameCore(GameMode.BossRush, Random(seed))
+        val game = GameCore(GameMode.BossRush, seed)
         assertTrue(game.walls.isEmpty())
         game.start()
         game.summonBoss()
@@ -545,7 +561,7 @@ class GameCoreTest {
                 object : Random() {
                     override fun nextBits(bitCount: Int) = if (direction < 0 && bitCount == 1) 1 else 0
                 }
-            val game = GameCore(random = windDirection)
+            val game = GameCore(GameMode.Endless(), 0, 300f) { windDirection }
             game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
             game.start()
             repeat(120) { tick ->
@@ -644,7 +660,7 @@ class GameCoreTest {
         level: FlightLevel,
         seed: Int,
     ): String? {
-        val game = GameCore(GameMode.Level(level), Random(seed))
+        val game = GameCore(GameMode.Level(level), seed)
         game.start()
         var heldFrames = 0
         var failureState: String? = null

@@ -4,7 +4,6 @@ import com.skywright.game.Campaign
 import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -53,7 +52,7 @@ class SunriseTest {
     }
 
     @Test fun aLaterEndlessStartBeginsWithTheSunPartWayUp() {
-        val core = GameCore(GameMode.Endless(sunrise = 60), Random(7)).apply { start() }
+        val core = GameCore(GameMode.Endless(sunrise = 60), 7).apply { start() }
 
         assertEquals(384f, Sunrise.sunY(Sunrise.progress(core)), 0.01f)
     }
@@ -70,7 +69,7 @@ class SunriseTest {
         inputs: List<Pair<Int, Boolean>>,
         ticks: Int = 3_000,
     ): Pair<GameCore, List<Float>> {
-        val core = GameCore(GameMode.Level(checkNotNull(Campaign.level(level))), Random(19)).apply { start() }
+        val core = GameCore(GameMode.Level(checkNotNull(Campaign.level(level))), 19).apply { start() }
         val heights = mutableListOf(sunY(core))
         var next = 0
         var heldSince = 0

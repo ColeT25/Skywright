@@ -20,6 +20,7 @@ import org.w3c.dom.events.KeyboardEvent
 import org.w3c.dom.pointerevents.PointerEvent
 import org.w3c.dom.url.URLSearchParams
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 private const val TIME_STEP = 1.0 / 60
 private const val MAX_FRAME_STEPS = 6
@@ -87,7 +88,7 @@ private class BrowserGame(
     private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
 
     /** The one game on screen: the player's flight, the main menu's idle game, or a tutorial attempt. */
-    private var game = GameCore()
+    private var game = newGame()
 
     /** The level being flown, for the parts of the flow that only levels have. */
     private val currentLevel: FlightLevel? get() = (game.mode as? GameMode.Level)?.level
@@ -202,7 +203,7 @@ private class BrowserGame(
                 val id = params.get("boss").orEmpty().lowercase()
                 val enraged = EnrageableBoss.withId(id)?.takeIf { params.has("enraged") }
                 val opener = enraged?.let { OpeningBoss.Enraged(it) } ?: OpeningBoss.Calm(BossKind.withId(id) ?: BossKind.entries.first())
-                game = GameCore(GameMode.Endless(opener = opener))
+                game = newGame(GameMode.Endless(opener = opener))
                 runAction()
             }
         }
@@ -326,6 +327,8 @@ private class BrowserGame(
         if (game.phase != GamePhase.PLAYING) resetClock()
         if (tutorial != null && game.phase == GamePhase.PAUSED) game.resume()
         pressStartedAt = timestamp
+        // A press on a finished flight starts the next run; set it up with the seed the browser picks.
+        if (game.phase == GamePhase.OVER || game.phase == GamePhase.WON) game.reset(seedFor(game.mode))
         game.beginPress()
         canvas.focus()
         drainEvents()
@@ -377,19 +380,19 @@ private class BrowserGame(
     }
 
     private fun startRush() {
-        game = GameCore(GameMode.BossRush)
+        game = newGame(GameMode.BossRush)
         runAction()
     }
 
     private fun startLevel(level: FlightLevel) {
         levelPicker.hidden = true
-        game = GameCore(GameMode.Level(level))
+        game = newGame(GameMode.Level(level))
         runAction()
     }
 
     private fun showMainMenu() {
         cancelInput()
-        game = GameCore()
+        game = newGame()
         displayedPhase = null
         resetClock()
         syncInterface()
@@ -416,7 +419,7 @@ private class BrowserGame(
         cancelInput()
         // Leaving returns to the main menu, as leaving any flight does.
         tutorial = null
-        game = GameCore()
+        game = newGame()
         displayedTutorialCue = null
         root.removeAttribute("data-tutorial")
         tutorialGuide.hidden = true
@@ -429,18 +432,27 @@ private class BrowserGame(
         tutorialButton.focus()
     }
 
+    /** A new game of [mode], with the seed the browser flies it with. */
+    private fun newGame(mode: GameMode = GameMode.Endless()): GameCore = GameCore(mode, seedFor(mode))
+
+    /**
+     * Endless takes a fresh seed for every flight, so its walls vary. Levels, boss
+     * rush and practice keep the shared default, so they play the same way each time.
+     */
+    private fun seedFor(mode: GameMode): Int = if (mode is GameMode.Endless) Random.nextInt() else GameCore.DEFAULT_SEED
+
     private fun runAction() {
         if (soundOn) audio.unlock()
         when (game.phase) {
             GamePhase.READY -> game.start()
             GamePhase.PAUSED -> game.resume()
-            GamePhase.OVER -> game.restart()
+            GamePhase.OVER -> game.restart(seedFor(game.mode))
             GamePhase.WON -> {
                 val next = currentLevel?.next
                 if (next == null) {
-                    game.restart()
+                    game.restart(seedFor(game.mode))
                 } else {
-                    game = GameCore(GameMode.Level(next))
+                    game = newGame(GameMode.Level(next))
                     game.start()
                 }
             }

@@ -1,6 +1,5 @@
 package com.skywright.game
 
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
 
@@ -32,41 +31,41 @@ class GoldenFlightTest {
     )
 
     private val flights =
-        Campaign.levels.map { level -> Flight("level ${level.code}", 6_000, { GameCore(GameMode.Level(level), Random(19)) }) } +
+        Campaign.levels.map { level -> Flight("level ${level.code}", 6_000, { GameCore(GameMode.Level(level), 19) }) } +
             listOf(
-                Flight("endless", 19_800, { GameCore(random = Random(19)) }),
-                Flight("endless sunrise 60", 6_000, { GameCore(GameMode.Endless(sunrise = 60), Random(2)) }),
-                Flight("endless owl", 3_000, { GameCore(GameMode.Endless(opener = OpeningBoss.Calm(CalmBoss.GREY_OWL)), Random(3)) }),
+                Flight("endless", 19_800, { GameCore(seed = 19) }),
+                Flight("endless sunrise 60", 6_000, { GameCore(GameMode.Endless(sunrise = 60), 2) }),
+                Flight("endless owl", 3_000, { GameCore(GameMode.Endless(opener = OpeningBoss.Calm(CalmBoss.GREY_OWL)), 3) }),
                 Flight(
                     "endless enraged kestrel",
                     3_000,
-                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.KESTREL)), Random(4)) },
+                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.KESTREL)), 4) },
                 ),
                 Flight(
                     "endless enraged raven",
                     3_000,
-                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), Random(5)) },
+                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), 5) },
                 ),
-                Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, Random(19)) }),
-                // A crash and a restart. A level restarts exactly like a fresh flight; Endless keeps
-                // drawing from the same random stream today, so its restart gets new walls.
+                Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, 19) }),
+                // A crash and a restart. Every run draws from its own seed, so a restart with the
+                // same seed replays exactly like a fresh flight, Endless included.
                 Flight(
                     "level 1-3 restart",
                     6_000,
-                    { GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))), Random(19)) },
+                    { GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))), 19) },
                     ::crashAndRestart,
                 ),
-                Flight("endless restart", 6_000, { GameCore(random = Random(19)) }, ::crashAndRestart),
+                Flight("endless restart", 6_000, { GameCore(seed = 19) }, ::crashAndRestart),
                 // The tutorial's three lesson layouts: open sky, a wall to aim at, and an opened wall.
-                Flight("practice open sky", 1_200, { GameCore(GameMode.Practice(emptyList()), Random(19)) }),
-                Flight("practice aim", 1_200, { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f))), Random(19)) }),
+                Flight("practice open sky", 1_200, { GameCore(GameMode.Practice(emptyList()), 19) }),
+                Flight("practice aim", 1_200, { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f))), 19) }),
                 Flight(
                     "practice clear",
                     1_200,
-                    { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f, opened = true))), Random(19)) },
+                    { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f, opened = true))), 19) },
                 ),
                 // The pilot only taps and makes short holds, so cover long glides and the glide boost separately.
-                Flight("endless long glides", 3_600, { GameCore(random = Random(7)) }, { it.invincible = true }, ::longGlides),
+                Flight("endless long glides", 3_600, { GameCore(seed = 7) }, { it.invincible = true }, ::longGlides),
             )
 
     @Test fun everyModePlaysExactlyAsRecorded() {
@@ -253,17 +252,17 @@ class GoldenFlightTest {
                 "level 1-3 restart" to listOf("583acf27", "ed80c6ea", "2e9b862b@1488:WON"),
                 "endless restart" to
                     listOf(
-                        "7b9bd171",
-                        "02505023",
-                        "ba91bffe",
-                        "162457e3",
-                        "0ac400db",
-                        "a6224451",
-                        "1c5f37ab",
-                        "2be8956a",
-                        "1e7010f7",
-                        "ffd04d38",
-                        "ffd04d38@6000:PLAYING",
+                        "305c7ee5",
+                        "24c04e98",
+                        "c2928258",
+                        "e75fe164",
+                        "ff820bcf",
+                        "aadc0d76",
+                        "9a3d630b",
+                        "1f416560",
+                        "b9da3a57",
+                        "43c2d004",
+                        "43c2d004@6000:PLAYING",
                     ),
                 "endless long glides" to
                     listOf("bf82d3d2", "bcc58748", "b7f6327f", "96b3a07c", "8ca62e2b", "ffdc01c5", "ffdc01c5@3600:PLAYING"),
