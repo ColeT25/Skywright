@@ -124,6 +124,20 @@ test("the boss shortcut starts an Endless fight on localhost", async ({
   await expect(page.locator("#details")).toContainText("Sunrise 0%");
 });
 
+test("the production entry ignores the shortcuts on a non-local hostname", async ({
+  page,
+  request,
+}) => {
+  await page.route("http://skywright.test/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    await route.fulfill({ response: await request.get(pathname) });
+  });
+  await page.goto("http://skywright.test/?boss=raven&unlock&god");
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "ready");
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Paper Maze/ })).toBeDisabled();
+});
+
 test("boss rush appears once unlocked and ends on a crash", async ({
   page,
 }) => {

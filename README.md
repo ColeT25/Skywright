@@ -56,18 +56,6 @@ By default every command first lets 150 ms of game time pass before its input la
 
 The session file records the flight, seed, final tick, and the presses and releases with their simulation ticks. Pass `--session <file>` to every command in a run to record it under a different name.
 
-### Watch an agent run
-
-After recording a run with the commands above, build the site and copy the session into the local build directory. Copy it after building because rebuilding can replace that directory.
-
-```sh
-bash ./gradlew -p web jsBrowserDistribution
-cp skywright-session.json web/build/site/skywright-session.json
-python3 -m http.server 8000 --bind 127.0.0.1 --directory web/build/site
-```
-
-Open `http://127.0.0.1:8000/?replay=skywright-session.json`. The viewer accepts a session path served from the same origin on `localhost` or `127.0.0.1`. It plays the inputs at their recorded times and stops at the final recorded tick, even for an unfinished flight. Choose **Watch again** to replay the session or **Main menu** to return to the game. Watching a replay leaves saves, unlocks, and best scores untouched.
-
 ## How to play
 
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
