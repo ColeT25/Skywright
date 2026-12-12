@@ -147,7 +147,6 @@ class GameCore(
         private set
     var score = 0
         private set
-    var best = 0
     private var elapsedSeconds = 0.0
     val elapsed: Float get() = elapsedSeconds.toFloat()
     var distanceTravelled = 0f
@@ -520,7 +519,6 @@ class GameCore(
             if (!wall.scored && wall.x + WALL_WIDTH < BIRD_X - BIRD_RADIUS) {
                 wall.scored = true
                 score++
-                if (level == null) best = max(best, score)
                 events += GameEvent.SCORE
             }
         }
@@ -535,7 +533,6 @@ class GameCore(
                 rushBreather = RUSH_BREATHER
             } else if (level == null) {
                 score += BOSS_BONUS
-                best = max(best, score)
                 nextBossAt = elapsed + bossInterval()
             }
         }

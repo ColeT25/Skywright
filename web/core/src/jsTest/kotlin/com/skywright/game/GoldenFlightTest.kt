@@ -12,9 +12,10 @@ import kotlin.test.fail
  * checkpoint is recorded every [CHECKPOINT_FRAMES] frames, so a divergence
  * points to the ten seconds in which it happened.
  *
- * Visual-only state (sparks, the aim guide's fade, a wall's open and miss
- * animation timers) is left out on purpose, so moving it out of the simulation
- * does not disturb these values.
+ * Only state that decides how a flight plays out is hashed. Visual-only state
+ * (sparks, the aim guide's fade, a wall's open and miss animation timers) and
+ * values the game itself never reads (such as the last doorway's height) are
+ * left out on purpose, so moving or removing them does not disturb these values.
  *
  * A failure means gameplay changed. If that was intended, or [TestPilot] was
  * changed, paste the printed values over [EXPECTED].
@@ -47,7 +48,8 @@ class GoldenFlightTest {
                     { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), Random(5)) },
                 ),
                 Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, Random(19)) }),
-                // A crash and a restart, so a new run must start exactly like the first one.
+                // A crash and a restart. A level restarts exactly like a fresh flight; Endless keeps
+                // drawing from the same random stream today, so its restart gets new walls.
                 Flight(
                     "level 1-3 restart",
                     6_000,
@@ -121,8 +123,8 @@ class GoldenFlightTest {
     private fun fingerprint(game: GameCore): String =
         buildString {
             with(game) {
-                append("$phase|$birdY,$birdVy|$score,$best,$bossesDefeated|$elapsed,$distanceTravelled,$nextBossAt")
-                append("|$gliding,$shotCooldown,$glideBoost,$lastCutY|e${events.joinToString(",")}")
+                append("$phase|$birdY,$birdVy|$score,$bossesDefeated|$elapsed,$distanceTravelled,$nextBossAt")
+                append("|$gliding,$shotCooldown,$glideBoost|e${events.joinToString(",")}")
                 walls.forEach {
                     append("|w${it.id},${it.x},${it.gapCenter},${it.pulsePending},${it.scored},${it.baseCenter}")
                     append(",${it.weakHalfHeight},${it.openingHeight},${it.driftAmplitude},${it.driftPhase}")
@@ -157,104 +159,104 @@ class GoldenFlightTest {
 
         val EXPECTED: Map<String, List<String>> =
             mapOf(
-                "level 1-1" to listOf("8f42f6ed", "69da2087", "ec7a4039@1303:WON"),
-                "level 1-2" to listOf("f6de55ff", "5e1fc75d", "f4d37f46@1348:WON"),
-                "level 1-3" to listOf("34d155d7", "8acd8db6", "f0a2b471@1488:WON"),
-                "level 1-4" to listOf("70aea8a5", "09d8bca7", "69dd3bf4@1444:WON"),
-                "level 1-5" to listOf("30ebe61b", "17a3ec22@625:WON"),
-                "level 2-1" to listOf("ac0f52d1", "dc834ebc", "19b80c5c@1398:WON"),
-                "level 2-2" to listOf("320cc193", "0aca6de0", "3f5a859f@1542:WON"),
-                "level 2-3" to listOf("e39d85d3", "8502c98e", "f1d24885@1564:WON"),
-                "level 2-4" to listOf("16eaff85", "9f6c7fda", "6ddf03c6@1708:WON"),
-                "level 2-5" to listOf("84a12e2b", "a838abd7@1183:WON"),
-                "level 3-1" to listOf("98021a66", "654f713d@1147:WON"),
-                "level 3-2" to listOf("eac41689", "21848491", "d0a9e273@1248:WON"),
-                "level 3-3" to listOf("9c2a6d20", "706cd605", "8b6293db@1487:WON"),
-                "level 3-4" to listOf("9e24d3f9", "d160c687", "d41088ab@1556:WON"),
+                "level 1-1" to listOf("52fce649", "ebb05327", "2e6b92a9@1303:WON"),
+                "level 1-2" to listOf("e784920b", "a1960b41", "df89c8ae@1348:WON"),
+                "level 1-3" to listOf("583acf27", "ed80c6ea", "2e9b862b@1488:WON"),
+                "level 1-4" to listOf("e41634b9", "d9cfed78", "55671940@1444:WON"),
+                "level 1-5" to listOf("c1e97201", "bf1741ce@625:WON"),
+                "level 2-1" to listOf("ccf96229", "91b1048c", "a870dc16@1398:WON"),
+                "level 2-2" to listOf("1bdd7305", "06d0760f", "4be2e108@1542:WON"),
+                "level 2-3" to listOf("85b9b5c3", "c4a801c4", "323b334a@1564:WON"),
+                "level 2-4" to listOf("f0716129", "54c6b666", "8fa6ccc3@1708:WON"),
+                "level 2-5" to listOf("a3a8fd02", "60fbf8b4@1183:WON"),
+                "level 3-1" to listOf("467a3ed1", "e294aaf6@1147:WON"),
+                "level 3-2" to listOf("f7b87d00", "e40edaa9", "c3459d81@1248:WON"),
+                "level 3-3" to listOf("3596255a", "2b2393a0", "c2a112ce@1487:WON"),
+                "level 3-4" to listOf("3d9e2a98", "fabd2e30", "56553045@1556:WON"),
                 "level 3-5" to
                     listOf(
-                        "0192e203",
-                        "f113c676",
-                        "b980ce31",
-                        "4f757784",
-                        "acea3c24",
-                        "3c1ea8fa",
-                        "82a923e4",
-                        "bad8e9ce",
-                        "01078b83@5003:WON",
+                        "7dd975b3",
+                        "e7dbc0f4",
+                        "6ccdbe4b",
+                        "102227d0",
+                        "5ea5ffb4",
+                        "184cad50",
+                        "ea23f83e",
+                        "e4764672",
+                        "4f884614@5003:WON",
                     ),
                 "endless" to
                     listOf(
-                        "be812721",
-                        "884682cb",
-                        "48003628",
-                        "5ad7bd44",
-                        "a3a342d4",
-                        "4876bc9a",
-                        "997f5059",
-                        "af27ae90",
-                        "23cb198b",
-                        "3b5fca97",
-                        "3a5a4b1c",
-                        "bf5a3d43",
-                        "f3388015",
-                        "a9aa22a6",
-                        "36801a29",
-                        "e9224ad6",
-                        "61561130",
-                        "a7e6386e",
-                        "768dfd62",
-                        "983e11bc",
-                        "6d413e17",
-                        "d5b7edb5",
-                        "d1994e3d",
-                        "fd1de18c",
-                        "8ac614aa",
-                        "37e386b1",
-                        "72dd5b2d",
-                        "8eaedc1a",
-                        "d0bdd62b",
-                        "3770a9e3",
-                        "740a2e18",
-                        "c67731bd",
-                        "2d855afe",
-                        "2d855afe@19800:PLAYING",
+                        "305c7ee5",
+                        "24c04e98",
+                        "c2928258",
+                        "e75fe164",
+                        "ff820bcf",
+                        "aadc0d76",
+                        "9a3d630b",
+                        "1f416560",
+                        "b9da3a57",
+                        "43c2d004",
+                        "0108e3f3",
+                        "543e8cae",
+                        "37e87e76",
+                        "c07f43b1",
+                        "9122a3d9",
+                        "19761b67",
+                        "2e60369d",
+                        "3df12069",
+                        "de711f00",
+                        "5d753ea1",
+                        "a1f4e0f6",
+                        "02e62c4e",
+                        "c6ee8b8e",
+                        "ead8907f",
+                        "36bd280c",
+                        "1242bc84",
+                        "ce6bacfe",
+                        "9975ab51",
+                        "9d3882d5",
+                        "0db30657",
+                        "007728d1",
+                        "3f7515cd",
+                        "c66a8f63",
+                        "c66a8f63@19800:PLAYING",
                     ),
                 "endless sunrise 60" to
                     listOf(
-                        "0adb113c",
-                        "f54caca1",
-                        "7fe4351a",
-                        "d1616b55",
-                        "bdd6893b",
-                        "2056ff7d",
-                        "af6aaa18",
-                        "c0043de7",
-                        "6baf91eb",
-                        "0a0ee311",
-                        "0a0ee311@6000:PLAYING",
+                        "69b77fca",
+                        "921fea98",
+                        "57ee3dec",
+                        "73a65e19",
+                        "55f2807e",
+                        "989c19ab",
+                        "1d1b269e",
+                        "3f8db5ba",
+                        "93fb6166",
+                        "df5ee413",
+                        "df5ee413@6000:PLAYING",
                     ),
-                "endless owl" to listOf("0a397362", "41c045f9", "9ef626cd", "89d2379a", "8d84dcd7", "8d84dcd7@3000:PLAYING"),
-                "endless enraged kestrel" to listOf("ac9c1376", "226c3b5a", "e6f4c439", "4f3bb561", "c0f61006", "c0f61006@3000:PLAYING"),
-                "endless enraged raven" to listOf("bfec31a2", "a6685374", "27b8080d", "dd26baf1@2057:OVER"),
-                "boss rush" to listOf("6ff76f84", "74aa7d26", "b57010e7", "98d692d9", "e0f55987", "3dcda4ab", "97d57feb@3781:WON"),
-                "level 1-3 restart" to listOf("34d155d7", "8acd8db6", "f0a2b471@1488:WON"),
+                "endless owl" to listOf("15a89c4c", "e4959367", "386bb525", "45664391", "98a4470e", "98a4470e@3000:PLAYING"),
+                "endless enraged kestrel" to listOf("4b2fbdf4", "cc5a206f", "bc3aec08", "d9b001c0", "85b1aa50", "85b1aa50@3000:PLAYING"),
+                "endless enraged raven" to listOf("35778c3e", "7dae8d54", "88810bd1", "890dd625@2057:OVER"),
+                "boss rush" to listOf("e4762b64", "f3033366", "5bd9b1cf", "00a3531d", "0a6c70ef", "37690ff3", "e9ef9037@3781:WON"),
+                "level 1-3 restart" to listOf("583acf27", "ed80c6ea", "2e9b862b@1488:WON"),
                 "endless restart" to
                     listOf(
-                        "246a44a7",
-                        "2f9d712e",
-                        "530e8379",
-                        "fcace6f3",
-                        "1c570b0e",
-                        "98c52f17",
-                        "9edadb83",
-                        "dbbcf203",
-                        "5129230e",
-                        "ce59a624",
-                        "ce59a624@6000:PLAYING",
+                        "7b9bd171",
+                        "02505023",
+                        "ba91bffe",
+                        "162457e3",
+                        "0ac400db",
+                        "a6224451",
+                        "1c5f37ab",
+                        "2be8956a",
+                        "1e7010f7",
+                        "ffd04d38",
+                        "ffd04d38@6000:PLAYING",
                     ),
                 "endless long glides" to
-                    listOf("d1ccca56", "c0df93a2", "1062f602", "7d7cc86f", "18e0d054", "47ac189f", "47ac189f@3600:PLAYING"),
+                    listOf("bf82d3d2", "bcc58748", "b7f6327f", "96b3a07c", "8ca62e2b", "ffdc01c5", "ffdc01c5@3600:PLAYING"),
             )
     }
 }
