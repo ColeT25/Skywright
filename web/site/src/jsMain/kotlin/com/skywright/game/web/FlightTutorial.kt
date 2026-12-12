@@ -57,7 +57,7 @@ internal class FlightTutorial {
     ) {
         if (lesson == Lesson.FLAP && nextLessonAt == null && !game.world.moth.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
             // Let the player see the flap before setting up the next exercise.
-            nextLessonAt = game.world.elapsed + 0.25f
+            nextLessonAt = game.world.flightTime + 0.25f
         }
         game.endPress(heldSeconds)
     }
@@ -78,7 +78,7 @@ internal class FlightTutorial {
                 retry = true
                 attempt()
             }
-            lesson == Lesson.FLAP && nextLessonAt?.let { game.world.elapsed >= it } == true -> {
+            lesson == Lesson.FLAP && nextLessonAt?.let { game.world.flightTime >= it } == true -> {
                 lesson = Lesson.AIM
                 retry = false
                 attempt()

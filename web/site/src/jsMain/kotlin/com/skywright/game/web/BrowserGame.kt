@@ -531,9 +531,9 @@ private class BrowserGame(
             }
             GameMode.BossRush -> {
                 val best = rushBest
-                if (best == null || game.world.elapsed < best) {
-                    rushBest = game.world.elapsed
-                    writeSetting("rush-best", game.world.elapsed.toString())
+                if (best == null || game.world.flightTime < best) {
+                    rushBest = game.world.flightTime
+                    writeSetting("rush-best", game.world.flightTime.toString())
                 }
             }
             // Endless flies toward sunrise and never wins.
@@ -603,7 +603,7 @@ private class BrowserGame(
         eyebrow.textContent = if (won) "Boss rush complete" else "Run ended"
         heading.textContent = if (won) "Rush clear" else "Sky closed"
         if (won) {
-            score.textContent = formatTime(game.world.elapsed)
+            score.textContent = formatTime(game.world.flightTime)
             scoreCaption.textContent = "Rush time"
         } else {
             score.textContent = "${game.world.bossesDefeated}"
