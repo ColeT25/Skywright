@@ -10,11 +10,9 @@ import kotlin.math.min
  * only what the screen shows, and predicts its own hold with the game's
  * physics so shots land by design rather than by luck of the seed.
  */
-internal object TestPilot {
-    /** Every aimed shot is a hold of this many frames, released on the next. */
-    private const val HOLD_FRAMES = 12
-    private const val STEP = 1f / 60f
-    private const val HOLD_TIME = HOLD_FRAMES * STEP
+internal class TestPilot {
+    /** The height of the last doorway the pilot saw open, to hold while no wall is in view. */
+    private var lastDoorway = 350f
 
     /**
      * Plays one frame. [heldFrames] is the value returned by the previous call:
@@ -32,6 +30,10 @@ internal object TestPilot {
             }
             return heldFrames + 1
         }
+        game.walls
+            .lastOrNull { it.gapCenter != null }
+            ?.gapCenter
+            ?.let { lastDoorway = it }
         val wall =
             game.walls.firstOrNull {
                 it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH
@@ -48,13 +50,10 @@ internal object TestPilot {
         val desiredY =
             wall?.gapCenter
                 ?: target?.let { it.weakCenterIn(HOLD_TIME + pulseTravel(game, it.x)) + holdClimb(game) }
-                ?: game.lastCutY
+                ?: lastDoorway
         if (frame > 0) flapToward(game, desiredY)
         return 0
     }
-
-    /** A climb speed the pilot can sustain with repeated flaps, kept conservative. */
-    private const val CLIMB_RATE = 180f
 
     /** Where the moth will be after [seconds] without flapping. */
     private fun coastY(
@@ -264,5 +263,15 @@ internal object TestPilot {
             }
         if (frame > 0) flapToward(game, desiredY)
         return 0
+    }
+
+    private companion object {
+        /** Every aimed shot is a hold of this many frames, released on the next. */
+        const val HOLD_FRAMES = 12
+        const val STEP = 1f / 60f
+        const val HOLD_TIME = HOLD_FRAMES * STEP
+
+        /** A climb speed the pilot can sustain with repeated flaps, kept conservative. */
+        const val CLIMB_RATE = 180f
     }
 }
