@@ -145,15 +145,22 @@ enum class BossState { ENTER, HOVER, TELEGRAPH, SWOOP, RETURN, CHARGE, ENRAGE, D
  * toward where the moth was when it fired. Volley blasts fan out from the beak
  * and level off at [laneY].
  */
-data class BossShot(
-    var x: Float,
-    var y: Float,
+class BossShot internal constructor(
+    x: Float,
+    y: Float,
     val vx: Float,
-    var vy: Float,
+    vy: Float,
     val laneY: Float? = null,
     val radius: Float = BossFight.SHOT_RADIUS,
 ) {
-    fun advance(dt: Float) {
+    var x = x
+        internal set
+    var y = y
+        internal set
+    var vy = vy
+        internal set
+
+    internal fun advance(dt: Float) {
         x += vx * dt
         y += vy * dt
         val lane = laneY ?: return
@@ -165,6 +172,8 @@ data class BossShot(
 
     /** The height at which this blast will cross [atX]. */
     fun heightAt(atX: Float): Float = laneY ?: if (vx == 0f) y else y + vy * (atX - x) / vx
+
+    override fun toString(): String = "BossShot(x=$x, y=$y, vx=$vx, vy=$vy, laneY=$laneY, radius=$radius)"
 }
 
 /**
@@ -255,7 +264,10 @@ class BossFight internal constructor(
     /** The opening a charged volley will leave. */
     var volleyGap = HOME_Y
         private set
-    val shots = mutableListOf<BossShot>()
+    private val shotList = mutableListOf<BossShot>()
+
+    /** The air blasts in flight. */
+    val shots: List<BossShot> get() = shotList
     private val queued = ArrayDeque<BossMove>()
     private var swoopsLeft = tuning.swoopsPerCycle
     private var followUps = 0
@@ -300,7 +312,7 @@ class BossFight internal constructor(
                 enter(BossState.DEFEATED)
                 fallSpeed = -140f
                 charging = null
-                shots.clear()
+                shotList.clear()
                 emit(GameEvent.BOSS_DOWN)
             }
             !enraged && enrageAt != null && health <= enrageAt -> {
@@ -344,7 +356,7 @@ class BossFight internal constructor(
         mothX: Float,
         mothY: Float,
         mothRadius: Float,
-    ): Boolean = shots.any { overlaps(it.x, it.y, it.radius - 2f, mothX, mothY, mothRadius) }
+    ): Boolean = shotList.any { overlaps(it.x, it.y, it.radius - 2f, mothX, mothY, mothRadius) }
 
     /** The heights of a volley's air blasts, leaving one opening around [gap]. */
     fun volleyHeights(gap: Float = volleyGap): List<Float> {
@@ -386,8 +398,8 @@ class BossFight internal constructor(
         val step = if (state == BossState.ENRAGE || defeated) dt else dt * tempo
         stateTime += step
         bobPhase += step * 1.7f
-        shots.forEach { it.advance(step) }
-        shots.removeAll { it.x < -it.radius - 10f || it.y < GameCore.TOP - 60f || it.y > GameCore.BOTTOM + 60f }
+        shotList.forEach { it.advance(step) }
+        shotList.removeAll { it.x < -it.radius - 10f || it.y < GameCore.TOP - 60f || it.y > GameCore.BOTTOM + 60f }
         when (state) {
             BossState.ENTER -> {
                 x = (x - ENTER_SPEED * step).coerceAtLeast(HOME_X)
@@ -531,10 +543,10 @@ class BossFight internal constructor(
             val dx = GameCore.BIRD_X - beakX
             val dy = mothY.coerceIn(GameCore.TOP + SHOT_RADIUS, GameCore.BOTTOM - SHOT_RADIUS) - beakY
             val length = sqrt(dx * dx + dy * dy)
-            shots += BossShot(beakX, beakY, dx / length * BLAST_SPEED, dy / length * BLAST_SPEED)
+            shotList += BossShot(beakX, beakY, dx / length * BLAST_SPEED, dy / length * BLAST_SPEED)
         } else {
             volleyHeights().forEach { lane ->
-                shots += BossShot(beakX, beakY, -VOLLEY_SPEED, (lane - beakY) / VOLLEY_FAN_SECONDS, laneY = lane)
+                shotList += BossShot(beakX, beakY, -VOLLEY_SPEED, (lane - beakY) / VOLLEY_FAN_SECONDS, laneY = lane)
             }
         }
         emit(GameEvent.BOSS_FIRE)

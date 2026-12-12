@@ -61,7 +61,7 @@ class AgentRunTest {
         assertEquals(run.tick, copy.tick)
         assertEquals(run.core.birdY, copy.core.birdY)
         assertEquals(run.core.birdVy, copy.core.birdVy)
-        assertEquals(run.core.walls, copy.core.walls)
+        assertEquals(run.core.walls.map { it.toString() }, copy.core.walls.map { it.toString() })
         assertEquals(run.core.shotCooldown, copy.core.shotCooldown)
         assertEquals(run.holding, copy.holding)
     }
