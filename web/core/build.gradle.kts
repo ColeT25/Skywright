@@ -9,7 +9,8 @@ plugins {
 kotlin {
     js {
         nodejs {
-            testTask { useMocha() }
+            // Scripted flights over many seeds outlast Mocha's 2 s default under CI coverage.
+            testTask { useMocha { timeout = "30s" } }
         }
     }
 
