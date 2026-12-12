@@ -124,6 +124,20 @@ test("the boss shortcut starts an Endless fight on localhost", async ({
   await expect(page.locator("#details")).toContainText("Sunrise 0%");
 });
 
+test("an Endless flight raises the saved best score", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  // `?god` lets the moth fly through closed walls, so the flight scores without steering.
+  await page.goto("/?god");
+  await expect(page.locator("#details")).toHaveText("Endless best 0");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
+  await page.clock.runFor(12_000);
+
+  await page.goto("/");
+  await expect(page.locator("#details")).toHaveText(/^Endless best [1-9]d*$/);
+});
+
 test("the production entry ignores the shortcuts on a non-local hostname", async ({
   page,
   request,

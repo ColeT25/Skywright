@@ -283,7 +283,7 @@ class GameCoreTest {
         assertEquals(1, game.score)
     }
 
-    @Test fun restartResetsTheRunAndKeepsTheBestScore() {
+    @Test fun restartResetsTheRun() {
         val game = GameCore()
         game.start()
         game.walls.first().x = 20f
@@ -293,14 +293,12 @@ class GameCoreTest {
         game.update(1f / 60f)
         assertEquals(GamePhase.OVER, game.phase)
         assertEquals(1, game.score)
-        assertEquals(1, game.best)
         assertTrue(game.elapsed > 0f)
 
         game.restart()
 
         assertEquals(GamePhase.PLAYING, game.phase)
         assertEquals(0, game.score)
-        assertEquals(1, game.best)
         assertEquals(0f, game.elapsed)
         assertEquals(listOf(340f, 740f, 1140f), game.walls.map { it.x })
         assertTrue(game.walls.all { it.gapCenter == null && !it.scored })
@@ -382,7 +380,6 @@ class GameCoreTest {
                 if (boss != null) assertEquals(bossStartedAt, game.elapsed, "The dawn clock waits during a fight")
                 if (hadBoss && boss == null) {
                     assertEquals(scoreBefore + GameCore.BOSS_BONUS, game.score)
-                    assertEquals(game.score, game.best)
                     assertTrue(game.nextBossAt - game.elapsed in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
                 if (firstDriftAt == null && game.walls.any { it.driftAmplitude > 0f }) firstDriftAt = game.elapsed
@@ -649,7 +646,6 @@ class GameCoreTest {
         }
         if (game.phase != GamePhase.WON) return failureState ?: "still flying: ${game.phase}"
         assertEquals(level.wallCount, game.score)
-        assertEquals(0, game.best)
         assertEquals(1, game.events.count { it == GameEvent.WIN })
         assertEquals(1f, game.dawnProgress(), 0.001f)
         if (level.boss == null) {

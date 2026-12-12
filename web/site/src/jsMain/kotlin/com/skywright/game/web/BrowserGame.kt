@@ -86,7 +86,7 @@ private class BrowserGame(
 
     /** The fastest boss rush, in seconds. */
     private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
-    private var game = GameCore().apply { best = savedBest }
+    private var game = GameCore()
 
     /** The level being flown, for the parts of the flow that only levels have. */
     private val currentLevel: FlightLevel? get() = (game.mode as? GameMode.Level)?.level
@@ -202,7 +202,7 @@ private class BrowserGame(
                     BossKind.entries.firstOrNull { name.isNotEmpty() && shortcutName(it).contains(name) }
                         ?: BossKind.entries.first()
                 val opener = if (params.has("enraged") && kind is EnrageableBoss) OpeningBoss.Enraged(kind) else OpeningBoss.Calm(kind)
-                game = GameCore(GameMode.Endless(opener = opener)).apply { best = savedBest }
+                game = GameCore(GameMode.Endless(opener = opener))
                 runAction()
             }
         }
@@ -388,7 +388,7 @@ private class BrowserGame(
 
     private fun showMainMenu() {
         cancelInput()
-        game = GameCore().apply { best = savedBest }
+        game = GameCore()
         displayedPhase = null
         resetClock()
         syncInterface()
@@ -461,8 +461,9 @@ private class BrowserGame(
     }
 
     private fun drainEvents() {
-        if (game.best > savedBest) {
-            savedBest = game.best
+        // The best score is the browser's to keep: the highest Endless score across flights.
+        if (game.mode is GameMode.Endless && game.score > savedBest) {
+            savedBest = game.score
             writeSetting("best", savedBest.toString())
         }
         val next = currentLevel?.next
