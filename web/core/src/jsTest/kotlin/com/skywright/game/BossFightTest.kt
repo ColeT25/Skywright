@@ -10,39 +10,44 @@ import kotlin.test.assertTrue
 class BossFightTest {
     private val step = 1f / 60f
 
+    /** A bird whose events land in [events], as the core's would land in its own record. */
+    private fun bird(
+        kind: BossKind,
+        events: MutableList<GameEvent> = mutableListOf(),
+    ) = BossFight(kind, events::add)
+
     private fun runUntil(
         boss: BossFight,
         mothY: Float = 400f,
-        events: MutableList<GameEvent> = mutableListOf(),
         done: (BossFight) -> Boolean,
     ) {
         repeat(2_000) {
             if (done(boss)) return
-            boss.update(step, mothY, events)
+            boss.update(step, mothY)
         }
         error("Boss never reached the expected state: ${boss.state}")
     }
 
     @Test fun entersThenHoversThenLocksOntoTheMothBeforeDiving() {
-        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(CalmBoss.GREY_OWL, events)
         assertEquals(BossState.ENTER, boss.state)
         assertFalse(boss.hittable(), "An off-screen boss cannot be hit")
-        runUntil(boss, events = events) { it.state == BossState.HOVER }
+        runUntil(boss) { it.state == BossState.HOVER }
         assertEquals(BossFight.HOME_X, boss.x)
         assertTrue(boss.hittable())
-        runUntil(boss, mothY = 420f, events = events) { it.state == BossState.TELEGRAPH }
+        runUntil(boss, mothY = 420f) { it.state == BossState.TELEGRAPH }
         assertEquals(420f, boss.targetY)
         assertEquals(listOf(GameEvent.BOSS_CRY), events)
         runUntil(boss, mothY = 200f) { it.state == BossState.SWOOP }
         assertEquals(420f, boss.targetY, "The dive lane stays where it was telegraphed")
         assertFalse(boss.hittable(), "A diving boss cannot be hit")
-        boss.update(step, 200f, events)
+        boss.update(step, 200f)
         assertEquals(420f, boss.y)
     }
 
     @Test fun diveCatchesAMothThatStaysInTheLane() {
-        val boss = BossFight(EnrageableBoss.KESTREL)
+        val boss = bird(EnrageableBoss.KESTREL)
         runUntil(boss, mothY = 300f) { it.state == BossState.SWOOP }
         var caught = false
         runUntil(boss, mothY = 300f) {
@@ -54,7 +59,7 @@ class BossFightTest {
     }
 
     @Test fun doubleSwoopBirdsTelegraphAgainBeforeHovering() {
-        val boss = BossFight(EnrageableBoss.KESTREL)
+        val boss = bird(EnrageableBoss.KESTREL)
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.RETURN }
         runUntil(boss) { it.state != BossState.RETURN }
@@ -65,14 +70,14 @@ class BossFightTest {
     }
 
     @Test fun burstsOnlyLandNearTheBirdAndTheLastOneDefeatsIt() {
-        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(CalmBoss.GREY_OWL, events)
         runUntil(boss) { it.state == BossState.HOVER }
-        assertFalse(boss.strike(boss.y + boss.hitRadius + 1f, events))
-        repeat(boss.kind.health - 1) { assertTrue(boss.strike(boss.y, events)) }
+        assertFalse(boss.strike(boss.y + boss.hitRadius + 1f))
+        repeat(boss.kind.health - 1) { assertTrue(boss.strike(boss.y)) }
         assertEquals(2, boss.damage)
         assertTrue(boss.hitFlash > 0f)
-        assertTrue(boss.strike(boss.y, events))
+        assertTrue(boss.strike(boss.y))
         assertEquals(listOf(GameEvent.BOSS_HIT, GameEvent.BOSS_HIT, GameEvent.BOSS_DOWN), events)
         assertTrue(boss.defeated)
         assertFalse(boss.hittable())
@@ -82,8 +87,8 @@ class BossFightTest {
     }
 
     @Test fun largerBirdsAreSlowerAndEasierToHit() {
-        val owl = BossFight(CalmBoss.GREY_OWL)
-        val kestrel = BossFight(EnrageableBoss.KESTREL)
+        val owl = bird(CalmBoss.GREY_OWL)
+        val kestrel = bird(EnrageableBoss.KESTREL)
         assertTrue(owl.radius > kestrel.radius)
         assertTrue(owl.hitRadius > kestrel.hitRadius)
         assertTrue(CalmBoss.GREY_OWL.tuning.swoopSpeed < EnrageableBoss.KESTREL.tuning.swoopSpeed)
@@ -91,17 +96,17 @@ class BossFightTest {
     }
 
     @Test fun aChargedBlastFliesAtTheMothsHeightWhenItFires() {
-        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(CalmBoss.GREY_OWL, events)
         // The owl dives first, then blasts.
-        runUntil(boss, events = events) { it.state == BossState.SWOOP }
-        runUntil(boss, events = events) { it.state == BossState.CHARGE }
+        runUntil(boss) { it.state == BossState.SWOOP }
+        runUntil(boss) { it.state == BossState.CHARGE }
         assertEquals(BossMove.BLAST, boss.charging)
         assertEquals(GameEvent.BOSS_CHARGE, events.last())
         assertEquals(0f, boss.chargeProgress)
-        boss.update(step, 300f, events)
+        boss.update(step, 300f)
         assertTrue(boss.chargeProgress > 0f)
-        runUntil(boss, mothY = 250f, events = events) { it.state != BossState.CHARGE }
+        runUntil(boss, mothY = 250f) { it.state != BossState.CHARGE }
         assertEquals(BossState.HOVER, boss.state)
         assertEquals(null, boss.charging)
         assertEquals(GameEvent.BOSS_FIRE, events.last())
@@ -115,18 +120,19 @@ class BossFightTest {
         assertEquals(BossFight.BLAST_SPEED, kotlin.math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy), 0.1f)
         val startX = shot.x
         val startY = shot.y
-        boss.update(0.1f, 250f, events)
+        boss.update(0.1f, 250f)
         assertEquals(startX + shot.vx * 0.1f, shot.x, 0.01f)
         assertEquals(startY + shot.vy * 0.1f, shot.y, 0.01f)
         runUntil(boss) { it.shots.isEmpty() }
     }
 
     @Test fun hittingABirdWhileItChargesCancelsTheAttack() {
-        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(CalmBoss.GREY_OWL, events)
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.CHARGE }
-        assertTrue(boss.strike(boss.y, events))
+        events.clear() // Only what the hit itself reports.
+        assertTrue(boss.strike(boss.y))
         assertEquals(listOf(GameEvent.BOSS_HIT), events)
         assertEquals(BossState.HOVER, boss.state)
         assertEquals(null, boss.charging)
@@ -134,7 +140,7 @@ class BossFightTest {
     }
 
     @Test fun theRavenChainsMovesWithoutHoveringBetweenThem() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.SWOOP }
         var hovered = false
         runUntil(boss) {
@@ -153,31 +159,32 @@ class BossFightTest {
     }
 
     @Test fun theRavenIsLargeAndFastButHardToHit() {
-        val raven = BossFight(EnrageableBoss.NIGHT_RAVEN)
-        val kestrel = BossFight(EnrageableBoss.KESTREL)
+        val raven = bird(EnrageableBoss.NIGHT_RAVEN)
+        val kestrel = bird(EnrageableBoss.KESTREL)
         assertTrue(raven.radius > kestrel.radius)
         assertTrue(EnrageableBoss.NIGHT_RAVEN.tuning.swoopSpeed > EnrageableBoss.KESTREL.tuning.swoopSpeed)
         assertTrue(raven.hitRadius < raven.radius * BossFight.BASE_HIT_RADIUS / BossFight.BASE_RADIUS)
     }
 
     @Test fun enragedBirdsKeepChargingWhenHit() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN, events)
         boss.provoke()
         runUntil(boss) { it.state == BossState.CHARGE }
         val move = boss.charging
-        assertTrue(boss.strike(boss.y, events))
+        events.clear() // Only what the hit itself reports.
+        assertTrue(boss.strike(boss.y))
         assertEquals(listOf(GameEvent.BOSS_HIT), events)
         assertEquals(EnrageableBoss.NIGHT_RAVEN.enrageAt - 1, boss.health)
         assertEquals(BossState.CHARGE, boss.state, "The charge carries on")
         assertEquals(move, boss.charging)
-        runUntil(boss, events = events) { it.state != BossState.CHARGE || GameEvent.BOSS_FIRE in events }
+        runUntil(boss) { it.state != BossState.CHARGE || GameEvent.BOSS_FIRE in events }
         assertTrue(GameEvent.BOSS_FIRE in events)
     }
 
     @Test fun volleysFillTheSkyExceptForAnOpeningAwayFromTheMoth() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN, events)
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.HOVER }
         runUntil(boss, mothY = 500f) { it.state == BossState.CHARGE }
@@ -190,13 +197,13 @@ class BossFightTest {
         heights.zipWithNext().filter { (a, b) -> b - a < 100f }.forEach { (a, b) ->
             assertTrue(b - a - 2 * BossFight.SHOT_RADIUS < 2 * GameCore.BIRD_RADIUS)
         }
-        runUntil(boss, mothY = 500f, events = events) { it.state != BossState.CHARGE }
+        runUntil(boss, mothY = 500f) { it.state != BossState.CHARGE }
         // Every blast bursts out of the beak, then fans out to its lane.
         val beakY = boss.shots.first().y
         assertTrue(boss.shots.all { it.y == beakY })
         assertEquals(heights, boss.shots.map { it.laneY })
         assertEquals(heights, boss.shots.map { it.heightAt(GameCore.BIRD_X) })
-        repeat((BossFight.VOLLEY_FAN_SECONDS / step).toInt() + 2) { boss.update(step, 500f, events) }
+        repeat((BossFight.VOLLEY_FAN_SECONDS / step).toInt() + 2) { boss.update(step, 500f) }
         assertEquals(heights, boss.shots.map { it.y })
         assertTrue(boss.shots.all { it.vy == 0f })
         assertFalse(boss.shotHits(boss.shots.first().x, boss.volleyGap, GameCore.BIRD_RADIUS))
@@ -204,13 +211,13 @@ class BossFightTest {
     }
 
     @Test fun theKestrelEnragesForItsLastHitAndAttacksFasterAndTwice() {
-        val boss = BossFight(EnrageableBoss.KESTREL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.KESTREL, events)
         runUntil(boss) { it.state == BossState.HOVER }
-        repeat(2) { assertTrue(boss.strike(boss.y, events)) }
+        repeat(2) { assertTrue(boss.strike(boss.y)) }
         assertFalse(boss.enraged)
         assertEquals(1f, boss.tempo)
-        assertTrue(boss.strike(boss.y, events))
+        assertTrue(boss.strike(boss.y))
         assertEquals(listOf(GameEvent.BOSS_HIT, GameEvent.BOSS_HIT, GameEvent.BOSS_ENRAGE), events)
         assertEquals(1, boss.health)
         assertTrue(boss.enraged)
@@ -221,18 +228,18 @@ class BossFightTest {
         assertEquals(1f, boss.fury, 0.02f)
         // The kestrel dives again, then fires its blast twice in a row while enraged.
         events.clear()
-        runUntil(boss, events = events) { it.state == BossState.CHARGE }
-        runUntil(boss, events = events) { it.state != BossState.CHARGE }
+        runUntil(boss) { it.state == BossState.CHARGE }
+        runUntil(boss) { it.state != BossState.CHARGE }
         assertEquals(2, events.count { it == GameEvent.BOSS_FIRE })
         assertEquals(2, boss.shots.size)
         assertTrue(GameEvent.BOSS_PULSE in events, "An enraged bird's heartbeat keeps sounding")
     }
 
     @Test fun enragedWarningsNeverDropBelowTheMinimum() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN, events)
         runUntil(boss) { it.state == BossState.HOVER }
-        repeat(3) { boss.strike(boss.y, events) }
+        repeat(3) { boss.strike(boss.y) }
         assertTrue(boss.enraged)
         runUntil(boss) { it.state == BossState.HOVER }
         runUntil(boss) { it.state == BossState.TELEGRAPH }
@@ -246,46 +253,46 @@ class BossFightTest {
     }
 
     @Test fun provokingStartsTheFightEnragedButNotForCalmBirds() {
-        val raven = BossFight(EnrageableBoss.NIGHT_RAVEN)
+        val raven = bird(EnrageableBoss.NIGHT_RAVEN)
         raven.provoke()
         assertTrue(raven.enraged)
         assertEquals(EnrageableBoss.NIGHT_RAVEN.enrageAt, raven.health)
-        val owl = BossFight(CalmBoss.GREY_OWL)
+        val owl = bird(CalmBoss.GREY_OWL)
         owl.provoke()
         assertFalse(owl.enraged)
         assertEquals(CalmBoss.GREY_OWL.health, owl.health)
     }
 
     @Test fun furyFadesAfterTheBirdFalls() {
-        val boss = BossFight(EnrageableBoss.KESTREL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.KESTREL, events)
         runUntil(boss) { it.state == BossState.HOVER }
-        repeat(3) { boss.strike(boss.y, events) }
+        repeat(3) { boss.strike(boss.y) }
         runUntil(boss) { it.state == BossState.HOVER }
-        assertTrue(boss.strike(boss.y, events))
+        assertTrue(boss.strike(boss.y))
         assertTrue(boss.defeated)
         runUntil(boss) { it.fury == 0f }
     }
 
     @Test fun calmBirdsNeverEnrageAndDefeatClearsTheirBlasts() {
-        val boss = BossFight(CalmBoss.GREY_OWL)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(CalmBoss.GREY_OWL, events)
         runUntil(boss) { it.state == BossState.SWOOP }
         runUntil(boss) { it.state == BossState.CHARGE }
         runUntil(boss) { it.state == BossState.HOVER }
         assertTrue(boss.shots.isNotEmpty())
-        repeat(CalmBoss.GREY_OWL.health) { boss.strike(boss.y, events) }
+        repeat(CalmBoss.GREY_OWL.health) { boss.strike(boss.y) }
         assertFalse(GameEvent.BOSS_ENRAGE in events)
         assertTrue(boss.defeated)
         assertTrue(boss.shots.isEmpty())
     }
 
     @Test fun aBirdDefeatedMidChargeStopsShowingTheCharge() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
         val events = mutableListOf<GameEvent>()
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN, events)
         boss.provoke()
         runUntil(boss) { it.charging == BossMove.VOLLEY }
-        repeat(boss.health) { assertTrue(boss.strike(boss.y, events)) }
+        repeat(boss.health) { assertTrue(boss.strike(boss.y)) }
         assertTrue(boss.defeated)
         // Otherwise the volley lanes and opening keep being drawn as the bird falls.
         assertNull(boss.charging)
@@ -294,12 +301,12 @@ class BossFightTest {
 
     @Test fun volleyOpeningsFollowTheDraftThatIsPushingTheMoth() {
         for ((draft, expected) in listOf(1 to 380f + BossFight.VOLLEY_SHIFT, -1 to 380f - BossFight.VOLLEY_SHIFT)) {
-            val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
+            val boss = bird(EnrageableBoss.NIGHT_RAVEN)
             runUntil(boss) { it.state == BossState.SWOOP }
             runUntil(boss) { it.state == BossState.HOVER }
             repeat(2_000) {
                 if (boss.charging == BossMove.VOLLEY) return@repeat
-                boss.update(step, 380f, mutableListOf(), draft)
+                boss.update(step, 380f, draft)
             }
             assertEquals(BossMove.VOLLEY, boss.charging)
             assertEquals(expected, boss.volleyGap, "draft $draft")
@@ -307,7 +314,7 @@ class BossFightTest {
     }
 
     @Test fun anEnragedRavenStopsRaisingDrafts() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.HOVER }
         boss.windRequested = false
         boss.provoke()
@@ -317,10 +324,10 @@ class BossFightTest {
     }
 
     @Test fun theNightRavenRaisesWindEachTimeItSettles() {
-        val boss = BossFight(EnrageableBoss.NIGHT_RAVEN)
+        val boss = bird(EnrageableBoss.NIGHT_RAVEN)
         runUntil(boss) { it.state == BossState.HOVER }
         assertTrue(boss.windRequested)
-        assertFalse(BossFight(CalmBoss.GREY_OWL).also { owl -> runUntil(owl) { it.state == BossState.HOVER } }.windRequested)
+        assertFalse(bird(CalmBoss.GREY_OWL).also { owl -> runUntil(owl) { it.state == BossState.HOVER } }.windRequested)
     }
 
     @Test fun birdsEscalateInAnUnbrokenRankOrder() {

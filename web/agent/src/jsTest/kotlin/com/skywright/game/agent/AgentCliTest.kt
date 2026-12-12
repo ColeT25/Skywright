@@ -116,6 +116,18 @@ class AgentCliTest {
         assertEquals(saved, store.files[DEFAULT_SESSION])
     }
 
+    @Test fun aMoveOnTheSameTickAsThePreviousOneReportsOnlyItsOwnEvents() {
+        val store = MemoryStore()
+        store.run("new", "1-1", "--free")
+        assertEquals("flap", (store.run("press").state().events as Array<String>).single())
+        // In free mode no time passes between commands, so the release lands on the press's tick.
+        val released = store.run("release").state()
+        assertEquals(0, (released.events as Array<String>).size)
+        assertEquals(0, (store.run("state").state().events as Array<String>).size)
+        val saved = assertNotNull(store.files[DEFAULT_SESSION])
+        assertTrue(saved.contains("\"lastMove\":[0,1]"), saved)
+    }
+
     @Test fun legacySessionsKeepTheirUnknownCountAndRecordNewEvents() {
         val store = MemoryStore()
         store.files[DEFAULT_SESSION] =
@@ -256,8 +268,9 @@ class AgentCliTest {
         val base = """{"skywright":1,"flight":"1-1","seed":19,"turnTicks":9,"tick":0,"inputs":[]"""
         listOf(
             "$base,\"commands\":-1}" to "command count is invalid",
-            "$base,\"events\":42}" to "events are corrupt",
-            "$base,\"events\":[\"bogus\"]}" to "events are corrupt",
+            "$base,\"lastMove\":42}" to "last move is corrupt",
+            "$base,\"lastMove\":[5,0]}" to "last move is corrupt",
+            "$base,\"lastMove\":[0,1]}" to "last move is corrupt",
             "$base,\"sunrise\":60}" to "only available for Endless",
             "not json" to "isn't valid JSON",
             "{\"skywright\":2}" to "isn't a Skywright session",

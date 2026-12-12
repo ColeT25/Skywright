@@ -2,7 +2,6 @@ package com.skywright.game.agent
 
 import com.skywright.game.CalmBoss
 import com.skywright.game.EnrageableBoss
-import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
 import com.skywright.game.OpeningBoss
 
@@ -201,8 +200,8 @@ internal fun encodeSession(run: AgentRun): String =
         }
         append(",\"tick\":${run.tick}")
         append(",\"commands\":${run.commandCount}")
-        val lastMoveEvents = if (run.commandCount == 0) emptyList() else run.core.events
-        append(",\"events\":${jsonValue(lastMoveEvents.map { it.name.lowercase() })}")
+        // Where the last move began, so the next command can rebuild what it produced.
+        run.lastMove?.let { append(",\"lastMove\":[${it.tick},${it.inputs}]") }
         append(",\"inputs\":")
         append(run.inputs.joinToString(",", "[", "]") { "[${it.tick},${if (it.down) 1 else 0}]" })
         append("}\n")
@@ -240,15 +239,14 @@ internal fun decodeSession(text: String): AgentRun {
     val mode = sessionMode(data, flight)
     val commandCount = if (data.commands == null) null else wholeNumber(data.commands)
     require(commandCount == null || commandCount >= 0) { "The session's command count is invalid." }
-    val events =
-        if (data.events == null) {
-            emptyList()
+    // Older sessions saved the move's events instead; without a start, the last move shows none.
+    val lastMove =
+        if (data.lastMove == null) {
+            null
         } else {
-            val entries = data.events as? Array<dynamic> ?: throw IllegalArgumentException("The session's events are corrupt.")
-            entries.map { event ->
-                GameEvent.entries.firstOrNull { it.name.lowercase() == event }
-                    ?: throw IllegalArgumentException("The session's events are corrupt.")
-            }
+            val pair = data.lastMove as? Array<dynamic> ?: throw IllegalArgumentException("The session's last move is corrupt.")
+            require(pair.size == 2) { "The session's last move is corrupt." }
+            MoveStart(wholeNumber(pair[0]), wholeNumber(pair[1]))
         }
     return AgentRun.replay(
         RunSetup(mode, wholeNumber(data.seed), wholeNumber(data.turnTicks)),
@@ -259,7 +257,7 @@ internal fun decodeSession(text: String): AgentRun {
         },
         wholeNumber(data.tick),
         commandCount,
-        events,
+        lastMove,
     )
 }
 

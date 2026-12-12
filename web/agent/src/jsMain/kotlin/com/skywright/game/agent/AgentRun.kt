@@ -112,6 +112,16 @@ sealed interface Command {
 }
 
 /**
+ * Where the latest move began: the tick, and how many inputs came before it.
+ * The tick alone is not enough, because in free mode the previous move's last
+ * input and this move's first can share a tick.
+ */
+data class MoveStart(
+    val tick: Int,
+    val inputs: Int,
+)
+
+/**
  * Drives a [GameCore] one command at a time at the browser's fixed 60 Hz step.
  * The recorded [inputs] and [tick] fully describe a run, because the
  * simulation is deterministic: [replay] rebuilds the same state from them.
@@ -130,23 +140,30 @@ class AgentRun(
             inputs: List<Input>,
             tick: Int,
             commandCount: Int? = null,
-            events: List<GameEvent> = emptyList(),
+            lastMove: MoveStart? = null,
         ): AgentRun =
             AgentRun(setup).apply {
-                inputs.forEach { input ->
+                // With no move recorded, there are no events to show: the whole log comes first.
+                val moveStart = lastMove ?: MoveStart(tick, inputs.size)
+                require(moveStart.inputs in 0..inputs.size && moveStart.tick in 0..tick) { "The session's last move is corrupt." }
+                inputs.forEachIndexed { index, input ->
+                    if (index == moveStart.inputs) reachMoveStart(moveStart.tick)
                     require(input.tick >= this.tick && input.down != holding && !finished) { "The session's input log is corrupt." }
                     advance(input.tick - this.tick)
                     apply(input.down)
                 }
+                if (moveStart.inputs == inputs.size) reachMoveStart(moveStart.tick)
                 require(tick >= this.tick) { "The session's input log is corrupt." }
                 advance(tick - this.tick)
-                core.events.clear()
-                core.events.addAll(events)
+                // The simulation is deterministic, so these are the events the move produced when it was played.
+                this.lastMove = lastMove
+                lastMoveEvents = core.takeEvents()
                 this.commandCount = commandCount
             }
     }
 
-    val core: GameCore = GameCore(setup.mode, Random(setup.seed)).apply { start() }
+    // Starting flaps once; that is part of the start, not a move.
+    val core: GameCore = GameCore(setup.mode, Random(setup.seed)).apply { start() }.also { it.takeEvents() }
 
     var tick = 0
         private set
@@ -160,7 +177,15 @@ class AgentRun(
     val holding: Boolean get() = heldSince != null
     val finished: Boolean get() = core.phase == GamePhase.OVER || core.phase == GamePhase.WON
 
-    /** Runs [command] after the turn cost. Events from both stay in [GameCore.events]. */
+    /** Where the latest move began, or null before the first move. */
+    var lastMove: MoveStart? = null
+        private set
+
+    /** What happened during the latest move, including its turn cost, oldest first. */
+    var lastMoveEvents: List<GameEvent> = emptyList()
+        private set
+
+    /** Runs [command] after the turn cost, and keeps what happened as [lastMoveEvents]. */
     fun perform(command: Command) {
         check(!finished) { "This flight is over. Use `retry` or `new` to fly again." }
         when (command) {
@@ -169,7 +194,12 @@ class AgentRun(
             is Command.Wait -> Unit
         }
         commandCount = commandCount?.plus(1)
-        core.events.clear()
+        lastMove = MoveStart(tick, recorded.size)
+        play(command)
+        lastMoveEvents = core.takeEvents()
+    }
+
+    private fun play(command: Command) {
         advance(setup.turnTicks)
         if (finished) return
         when (command) {
@@ -186,6 +216,13 @@ class AgentRun(
             Command.Press -> apply(true)
             Command.Release -> apply(false)
         }
+    }
+
+    /** Catches up to where the recorded last move began, dropping the events before it. */
+    private fun reachMoveStart(moveTick: Int) {
+        require(moveTick >= tick) { "The session's last move is corrupt." }
+        advance(moveTick - tick)
+        core.takeEvents()
     }
 
     /** Steps the simulation up to [count] times, stopping when the flight ends. */

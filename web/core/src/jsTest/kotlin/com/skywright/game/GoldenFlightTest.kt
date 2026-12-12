@@ -90,8 +90,7 @@ class GoldenFlightTest {
         while (frame < flight.frames && game.phase == GamePhase.PLAYING) {
             held = flight.controller(game, frame, held)
             game.update(1f / 60f)
-            hash.add(fingerprint(game))
-            game.events.clear()
+            hash.add(fingerprint(game, game.takeEvents()))
             frame++
             if (frame % CHECKPOINT_FRAMES == 0) checkpoints += hash.hex()
         }
@@ -120,7 +119,10 @@ class GoldenFlightTest {
     }
 
     /** Everything that decides how the flight plays out, as text. */
-    private fun fingerprint(game: GameCore): String =
+    private fun fingerprint(
+        game: GameCore,
+        events: List<GameEvent>,
+    ): String =
         buildString {
             with(game) {
                 append("$phase|$birdY,$birdVy|$score,$bossesDefeated|$elapsed,$distanceTravelled,$nextBossAt")

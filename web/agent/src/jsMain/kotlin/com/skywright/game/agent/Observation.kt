@@ -35,7 +35,7 @@ fun observe(
     fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
     fields["phase"] = outcome(core.phase)
     fields["timeMs"] = flightTimeMs(run)
-    fields["events"] = core.events.map { it.name.lowercase() }
+    fields["events"] = run.lastMoveEvents.map { it.name.lowercase() }
     fields["score"] =
         when (mode) {
             GameMode.BossRush -> "${core.bossesDefeated}/${BossKind.entries.size} bosses"

@@ -461,17 +461,21 @@ private class BrowserGame(
     }
 
     private fun drainEvents() {
+        // Take the frame's events once, from whichever flight is on screen. Only the
+        // player's own flight, not tutorial practice, counts toward progress.
+        val events = core.takeEvents()
+        val flightWon = tutorial == null && GameEvent.WIN in events
         // The best score is the browser's to keep: the highest Endless score across flights.
         if (game.mode is GameMode.Endless && game.score > savedBest) {
             savedBest = game.score
             writeSetting("best", savedBest.toString())
         }
         val next = currentLevel?.next
-        if (next != null && next.index >= unlockedLevels && GameEvent.WIN in game.events) {
+        if (next != null && next.index >= unlockedLevels && flightWon) {
             unlockedLevels = next.index + 1
             writeSetting("levels-unlocked", unlockedLevels.toString())
         }
-        if (GameEvent.WIN in game.events) {
+        if (flightWon) {
             if (currentLevel?.let { it.next == null } == true && !rushUnlocked) {
                 rushUnlocked = true
                 writeSetting("rush-unlocked", "true")
@@ -482,7 +486,7 @@ private class BrowserGame(
                 writeSetting("rush-best", game.elapsed.toString())
             }
         }
-        for (event in core.events) {
+        for (event in events) {
             if (soundOn) audio.play(event)
             if (canVibrate && vibrationOn) {
                 when (event) {
@@ -496,7 +500,6 @@ private class BrowserGame(
                 }
             }
         }
-        core.events.clear()
     }
 
     private fun syncInterface() {

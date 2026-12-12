@@ -33,11 +33,11 @@ class AgentRunTest {
     @Test fun onlyAGlideOfAtLeastTheHoldThresholdFires() {
         val short = AgentRun(RunSetup("1-1", turnTicks = 0))
         short.perform(Command.Glide(AgentRun.ticksFor(150.0)))
-        assertFalse(GameEvent.FIRE in short.core.events)
+        assertFalse(GameEvent.FIRE in short.lastMoveEvents)
 
         val long = AgentRun(RunSetup("1-1", turnTicks = 0))
         long.perform(Command.Glide(AgentRun.ticksFor(250.0)))
-        assertTrue(GameEvent.FIRE in long.core.events)
+        assertTrue(GameEvent.FIRE in long.lastMoveEvents)
         assertEquals(1, long.core.pulses.size)
     }
 
@@ -50,7 +50,7 @@ class AgentRunTest {
         assertTrue(run.core.gliding)
         run.perform(Command.Release)
         assertFalse(run.holding)
-        assertTrue(GameEvent.FIRE in run.core.events)
+        assertTrue(GameEvent.FIRE in run.lastMoveEvents)
         assertFailsWith<IllegalStateException> { run.perform(Command.Release) }
     }
 
@@ -78,7 +78,7 @@ class AgentRunTest {
         val run = AgentRun(RunSetup("1-1"))
         run.perform(Command.Wait(600))
         assertEquals(GamePhase.OVER, run.core.phase)
-        assertTrue(GameEvent.HIT in run.core.events)
+        assertTrue(GameEvent.HIT in run.lastMoveEvents)
         assertFailsWith<IllegalStateException> { run.perform(Command.Flap) }
     }
 
@@ -118,7 +118,7 @@ class AgentRunTest {
         }
         assertEquals(GamePhase.WON, run.core.phase)
         val restored = decodeSession(encodeSession(run))
-        assertTrue(GameEvent.WIN in restored.core.events)
+        assertTrue(GameEvent.WIN in restored.lastMoveEvents)
         val summary = JSON.parse<dynamic>(summarize(restored, compact = false))
         assertEquals("won", summary.outcome)
         assertEquals(commands, summary.commands)
