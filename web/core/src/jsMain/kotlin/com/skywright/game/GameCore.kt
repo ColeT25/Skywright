@@ -142,6 +142,7 @@ class GameCore(
         const val GUST_DISPERSE_SECONDS = 0.5f
         const val RUSH_BREATHER = 2.5f
         private const val GUST_LEAD = 82f
+        private const val EFFECTS_SEED = 7
     }
 
     init {
@@ -198,6 +199,12 @@ class GameCore(
     val events = mutableListOf<GameEvent>()
     private var nextWallId = 0
     private var lastGapHadGust = false
+
+    /**
+     * Cosmetic effects draw from their own source so that tuning them never
+     * changes the gameplay stream in [random], which seeds and replays depend on.
+     */
+    private val effectsRandom = Random(EFFECTS_SEED)
 
     init {
         reset()
@@ -662,14 +669,14 @@ class GameCore(
     ) {
         repeat(14) { index ->
             val angle = index * 6.283185f / 14f
-            val force = 55f + random.nextFloat() * 105f
+            val force = 55f + effectsRandom.nextFloat() * 105f
             sparks +=
                 Spark(
                     x,
                     y,
                     kotlin.math.cos(angle) * force,
                     kotlin.math.sin(angle) * force,
-                    0.4f + random.nextFloat() * 0.45f,
+                    0.4f + effectsRandom.nextFloat() * 0.45f,
                     warm,
                 )
         }
