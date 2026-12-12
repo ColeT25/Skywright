@@ -1,9 +1,6 @@
 package com.skywright.game.agent
 
-import com.skywright.game.BossKind
-import com.skywright.game.CalmBoss
 import com.skywright.game.Campaign
-import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
@@ -18,9 +15,8 @@ data class Input(
 )
 
 /**
- * The names the CLI accepts and session files record: a level code such as
- * "1-3", "endless", or "rush" for each mode, and a name such as "NIGHT_RAVEN"
- * for each boss.
+ * The names the CLI accepts and session files record for each mode: a level
+ * code such as "1-3", "endless", or "rush". Bosses go by their own ids.
  */
 internal object FlightNames {
     const val ENDLESS = "endless"
@@ -32,15 +28,6 @@ internal object FlightNames {
             is GameMode.Endless -> ENDLESS
             GameMode.BossRush -> RUSH
         }
-
-    fun of(kind: BossKind): String =
-        when (kind) {
-            is CalmBoss -> kind.name
-            is EnrageableBoss -> kind.name
-        }
-
-    /** The boss with this name, or null if there is none. */
-    fun boss(name: String): BossKind? = BossKind.entries.firstOrNull { of(it) == name }
 
     /** The mode with this name, or null if there is none. Endless starts plain. */
     fun mode(name: String): GameMode? =

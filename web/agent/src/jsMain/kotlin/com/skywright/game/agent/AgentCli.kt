@@ -1,6 +1,6 @@
 package com.skywright.game.agent
 
-import com.skywright.game.CalmBoss
+import com.skywright.game.BossKind
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameMode
 import com.skywright.game.OpeningBoss
@@ -104,22 +104,29 @@ private fun parseEndlessStart(args: ParsedArgs): GameMode.Endless {
         args.options["sunrise"]?.let {
             it.toIntOrNull() ?: throw IllegalArgumentException("Sunrise must be a whole percentage from 0 to 100.")
         }
-    val boss =
-        when (args.options["boss"]?.lowercase()) {
-            null -> null
-            "owl" -> CalmBoss.GREY_OWL
-            "kestrel" -> EnrageableBoss.KESTREL
-            "raven" -> EnrageableBoss.NIGHT_RAVEN
-            else -> throw IllegalArgumentException("Choose --boss owl, kestrel, or raven.")
-        }
+    val bossId = args.options["boss"]?.lowercase()
+    val chooseBoss = "Choose --boss ${oneOf(BossKind.entries.map { it.id })}."
+    val enragedNeedsBoss = "--enraged requires ${EnrageableBoss.entries.joinToString(" or ") { "--boss ${it.id}" }}."
+    // Parse straight into the type the opener needs, so an impossible start never gets past the flags.
     val opener =
         when {
-            "enraged" !in args.flags -> boss?.let { OpeningBoss.Calm(it) }
-            boss is EnrageableBoss -> OpeningBoss.Enraged(boss)
-            else -> throw IllegalArgumentException("--enraged requires --boss kestrel or --boss raven.")
+            bossId == null -> {
+                require("enraged" !in args.flags) { enragedNeedsBoss }
+                null
+            }
+            "enraged" in args.flags ->
+                OpeningBoss.Enraged(
+                    EnrageableBoss.withId(bossId)
+                        ?: throw IllegalArgumentException(if (BossKind.withId(bossId) == null) chooseBoss else enragedNeedsBoss),
+                )
+            else -> OpeningBoss.Calm(BossKind.withId(bossId) ?: throw IllegalArgumentException(chooseBoss))
         }
     return GameMode.Endless(sunrise ?: 0, opener)
 }
+
+/** "a", "a or b", or "a, b, or c". */
+private fun oneOf(items: List<String>): String =
+    if (items.size < 3) items.joinToString(" or ") else items.dropLast(1).joinToString(", ") + ", or " + items.last()
 
 private fun save(
     run: AgentRun,
@@ -195,7 +202,7 @@ internal fun encodeSession(run: AgentRun): String =
         append(",\"turnTicks\":${run.setup.turnTicks}")
         run.setup.customStart?.let { start ->
             append(",\"sunrise\":${start.sunrise}")
-            start.opener?.let { append(",\"boss\":${JSON.stringify(FlightNames.of(it.kind))}") }
+            start.opener?.let { append(",\"boss\":${JSON.stringify(it.kind.id)}") }
             append(",\"enraged\":${start.opener is OpeningBoss.Enraged}")
         }
         append(",\"tick\":${run.tick}")
@@ -215,13 +222,21 @@ private fun sessionMode(
     val mode = FlightNames.mode(flight) ?: throw IllegalArgumentException("The session file has an unknown flight.")
     if (data.sunrise == null && data.boss == null && data.enraged == null) return mode
     require(mode is GameMode.Endless) { "Start options are only available for Endless." }
-    val boss =
-        (data.boss as? String)?.let { FlightNames.boss(it) ?: throw IllegalArgumentException("The session file names an unknown boss.") }
+    val bossId = data.boss as? String
+    val unknownBoss = "The session file names an unknown boss."
+    val cannotEnrage = "The session file's opening boss can't be enraged."
     val opener =
         when {
-            data.enraged != true -> boss?.let { OpeningBoss.Calm(it) }
-            boss is EnrageableBoss -> OpeningBoss.Enraged(boss)
-            else -> throw IllegalArgumentException("The session file's opening boss can't be enraged.")
+            bossId == null -> {
+                require(data.enraged != true) { cannotEnrage }
+                null
+            }
+            data.enraged == true ->
+                OpeningBoss.Enraged(
+                    EnrageableBoss.withId(bossId)
+                        ?: throw IllegalArgumentException(if (BossKind.withId(bossId) == null) unknownBoss else cannotEnrage),
+                )
+            else -> OpeningBoss.Calm(BossKind.withId(bossId) ?: throw IllegalArgumentException(unknownBoss))
         }
     return GameMode.Endless(sunrise = if (data.sunrise == null) 0 else wholeNumber(data.sunrise), opener = opener)
 }
@@ -317,9 +332,9 @@ private fun help(): String =
                       Start a flight: a level from 1-1 to 3-5, endless, or rush.
       new endless --sunrise N
                       Start at N percent of the way to dawn (0–100).
-      new endless --boss owl|kestrel|raven [--enraged]
-                      Start in the chosen boss fight. Kestrel and Raven can
-                      start enraged. Can be combined with --sunrise.
+      new endless --boss ${BossKind.entries.joinToString("|") { it.id }} [--enraged]
+                      Start in the chosen boss fight. Only ${oneOf(EnrageableBoss.entries.map { it.id })}
+                      can start enraged. Can be combined with --sunrise.
       flap            Flap once.
       glide <time>    Flap, hold for <time>, then release. 180 ms or more
                       glides and fires.
