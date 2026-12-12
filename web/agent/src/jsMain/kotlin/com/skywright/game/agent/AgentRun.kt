@@ -6,7 +6,6 @@ import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 /** A press ([down]) or release, applied after [tick] simulation steps. */
 data class Input(
@@ -62,8 +61,8 @@ data class RunSetup(
     )
 
     companion object {
-        /** The browser's seed, so a level plays out the same way in both. */
-        const val DEFAULT_SEED = 19
+        /** The seed the browser flies levels and boss rush with, so they play out the same way in both. */
+        const val DEFAULT_SEED = GameCore.DEFAULT_SEED
 
         /** 150 ms: about the time a person needs to react to what they see. */
         const val DEFAULT_TURN_TICKS = 9
@@ -151,7 +150,7 @@ class AgentRun(
     }
 
     // Starting flaps once; that is part of the start, not a move.
-    val core: GameCore = GameCore(setup.mode, Random(setup.seed)).apply { start() }.also { it.takeEvents() }
+    val core: GameCore = GameCore(setup.mode, setup.seed).apply { start() }.also { it.takeEvents() }
 
     var tick = 0
         private set
