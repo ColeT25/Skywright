@@ -94,7 +94,7 @@ class GoldenFlightTest {
         val play = flight.controller()
         var held = 0
         var frame = 0
-        while (frame < flight.frames && game.phase == GamePhase.PLAYING) {
+        while (frame < flight.frames && game.world.phase == GamePhase.PLAYING) {
             held = play(game, frame, held)
             game.update(1f / 60f)
             hash.add(fingerprint(game, game.takeEvents()))
@@ -102,7 +102,7 @@ class GoldenFlightTest {
             if (frame % CHECKPOINT_FRAMES == 0) checkpoints += hash.hex()
         }
         // The last entry also records where and how the flight ended.
-        checkpoints += "${hash.hex()}@$frame:${game.phase}"
+        checkpoints += "${hash.hex()}@$frame:${game.world.phase}"
         return checkpoints
     }
 
@@ -115,7 +115,7 @@ class GoldenFlightTest {
         when (val beat = frame % 180) {
             0 -> game.beginPress()
             120 -> game.endPress(beat / 60f)
-            else -> if (beat > 120 && game.birdY > 380f && game.birdVy > 0f) game.flap()
+            else -> if (beat > 120 && game.world.moth.y > 380f && game.world.moth.vy > 0f) game.flap()
         }
         return held
     }
@@ -126,9 +126,9 @@ class GoldenFlightTest {
         events: List<GameEvent>,
     ): String =
         buildString {
-            with(game) {
-                append("$phase|$birdY,$birdVy|$score,$bossesDefeated|$elapsed,$distanceTravelled,$nextBossAt")
-                append("|$gliding,$shotCooldown,$glideBoost|e${events.joinToString(",")}")
+            with(game.world) {
+                append("$phase|${moth.y},${moth.vy}|$score,$bossesDefeated|$elapsed,$distanceTravelled,$nextBossAt")
+                append("|${moth.gliding},${moth.shotCooldown},${moth.glideBoost}|e${events.joinToString(",")}")
                 walls.forEach {
                     append("|w${it.id},${it.x},${it.gapCenter},${it.pulsePending},${it.scored},${it.baseCenter}")
                     append(",${it.weakHalfHeight},${it.openingHeight},${it.driftAmplitude},${it.driftPhase}")
@@ -136,7 +136,7 @@ class GoldenFlightTest {
                 gusts.forEach { append("|g${it.x},${it.width},${it.direction},${it.strength},${it.dispersing}") }
                 pulses.forEach { append("|p${it.targetId},${it.x},${it.y}") }
             }
-            game.boss?.let { boss ->
+            game.world.boss?.let { boss ->
                 with(boss) {
                     append("|b$kind,$state,$x,$y,$stateTime,$health,$targetY,$enraged,$fury,$charging,$chargeSeconds,$volleyGap")
                     shots.forEach { append("|s${it.x},${it.y},${it.vx},${it.vy},${it.laneY}") }

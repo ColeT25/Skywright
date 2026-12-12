@@ -40,9 +40,11 @@ internal class FlightTutorial {
             Lesson.FLAP -> TutorialCue.FLAP
             Lesson.AIM ->
                 when {
-                    game.gliding -> TutorialCue.RELEASE
-                    game.pulses.isNotEmpty() -> TutorialCue.SHOT
-                    retry || game.walls.first().missAge > 0f -> TutorialCue.RETRY_SHOT
+                    game.world.moth.gliding -> TutorialCue.RELEASE
+                    game.world.pulses.isNotEmpty() -> TutorialCue.SHOT
+                    retry || game.world.walls
+                        .first()
+                        .missAge > 0f -> TutorialCue.RETRY_SHOT
                     else -> TutorialCue.GLIDE
                 }
             Lesson.CLEAR -> if (retry) TutorialCue.RETRY_CLEAR else TutorialCue.CLEAR
@@ -53,9 +55,9 @@ internal class FlightTutorial {
         game: GameCore,
         heldSeconds: Float,
     ) {
-        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
+        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.world.moth.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
             // Let the player see the flap before setting up the next exercise.
-            nextLessonAt = game.elapsed + 0.25f
+            nextLessonAt = game.world.elapsed + 0.25f
         }
         game.endPress(heldSeconds)
     }
@@ -68,20 +70,22 @@ internal class FlightTutorial {
     fun advance(game: GameCore): GameCore? =
         when {
             lesson == Lesson.COMPLETE -> null
-            lesson == Lesson.CLEAR && game.score > 0 -> {
+            lesson == Lesson.CLEAR && game.world.score > 0 -> {
                 lesson = Lesson.COMPLETE
                 game.apply { pause() }
             }
-            game.phase == GamePhase.OVER -> {
+            game.world.phase == GamePhase.OVER -> {
                 retry = true
                 attempt()
             }
-            lesson == Lesson.FLAP && nextLessonAt?.let { game.elapsed >= it } == true -> {
+            lesson == Lesson.FLAP && nextLessonAt?.let { game.world.elapsed >= it } == true -> {
                 lesson = Lesson.AIM
                 retry = false
                 attempt()
             }
-            lesson == Lesson.AIM && game.walls.first().gapCenter != null -> {
+            lesson == Lesson.AIM && game.world.walls
+                .first()
+                .gapCenter != null -> {
                 lesson = Lesson.CLEAR
                 retry = false
                 game.apply { pause() }

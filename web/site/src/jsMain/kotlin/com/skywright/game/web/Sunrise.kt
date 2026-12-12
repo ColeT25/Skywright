@@ -14,14 +14,14 @@ internal object Sunrise {
     fun progress(core: GameCore): Float {
         val level = (core.mode as? GameMode.Level)?.level ?: return core.dawnProgress()
         val milestones = level.wallCount + (level.boss?.health ?: 0)
-        if (core.score < level.wallCount) return core.campaignWallProgress() / milestones
+        if (core.world.score < level.wallCount) return core.campaignWallProgress() / milestones
 
-        val boss = core.boss ?: return core.dawnProgress()
+        val boss = core.world.boss ?: return core.dawnProgress()
         if (boss.damage == 0) return core.dawnProgress()
         // The hit flash ticks with the fight, including during the defeated bird's fall.
         val t = 1f - boss.hitFlash / BossFight.HIT_FLASH
         val easedHit = t * t * (3f - 2f * t)
-        return (core.score + boss.damage - 1 + easedHit) / milestones
+        return (core.world.score + boss.damage - 1 + easedHit) / milestones
     }
 
     fun sunX(progress: Float): Float = 286f - 30f * sin(progress * 1.570796f)

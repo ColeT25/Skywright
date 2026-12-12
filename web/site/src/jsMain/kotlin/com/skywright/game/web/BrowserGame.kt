@@ -243,7 +243,7 @@ private class BrowserGame(
             lastFrame = now
             if (!pageIsHidden) {
                 ambient += elapsed.toFloat()
-                if (game.phase == GamePhase.PLAYING) {
+                if (game.world.phase == GamePhase.PLAYING) {
                     accumulator += elapsed
                     var steps = 0
                     while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS) {
@@ -271,7 +271,7 @@ private class BrowserGame(
         if (!event.isPrimary || event.button.toInt() != 0 || activePointer != null || spaceHeld) return
         if (tutorial?.cue(game) == TutorialCue.COMPLETE) return
         event.preventDefault()
-        if (tutorial == null && (game.phase == GamePhase.PAUSED || game.phase == GamePhase.WON)) {
+        if (tutorial == null && (game.world.phase == GamePhase.PAUSED || game.world.phase == GamePhase.WON)) {
             runAction()
             return
         }
@@ -301,8 +301,8 @@ private class BrowserGame(
             when {
                 tutorial != null -> leaveTutorial()
                 !levelPicker.hidden -> closeLevels()
-                game.phase == GamePhase.PLAYING -> pauseRun()
-                game.phase == GamePhase.PAUSED -> runAction()
+                game.world.phase == GamePhase.PLAYING -> pauseRun()
+                game.world.phase == GamePhase.PAUSED -> runAction()
                 else -> return
             }
             event.preventDefault()
@@ -313,7 +313,7 @@ private class BrowserGame(
         event.preventDefault()
         if (event.repeat || activePointer != null || spaceHeld) return
         if (tutorial?.cue(game) == TutorialCue.COMPLETE) return
-        if (tutorial == null && (game.phase == GamePhase.PAUSED || game.phase == GamePhase.WON)) {
+        if (tutorial == null && (game.world.phase == GamePhase.PAUSED || game.world.phase == GamePhase.WON)) {
             runAction()
             return
         }
@@ -330,11 +330,11 @@ private class BrowserGame(
 
     private fun beginPress(timestamp: Double) {
         if (soundOn) audio.unlock()
-        if (game.phase != GamePhase.PLAYING) resetClock()
-        if (tutorial != null && game.phase == GamePhase.PAUSED) game.resume()
+        if (game.world.phase != GamePhase.PLAYING) resetClock()
+        if (tutorial != null && game.world.phase == GamePhase.PAUSED) game.resume()
         pressStartedAt = timestamp
         // A press on a finished flight starts the next run: a new game of the same mode.
-        if (game.phase == GamePhase.OVER || game.phase == GamePhase.WON) game = newGame(game.mode)
+        if (game.world.phase == GamePhase.OVER || game.world.phase == GamePhase.WON) game = newGame(game.mode)
         game.beginPress()
         canvas.focus()
         drainEvents()
@@ -455,7 +455,7 @@ private class BrowserGame(
 
     private fun runAction() {
         if (soundOn) audio.unlock()
-        when (game.phase) {
+        when (game.world.phase) {
             GamePhase.READY -> game.start()
             GamePhase.PAUSED -> game.resume()
             GamePhase.OVER -> flyAgain()
@@ -477,7 +477,7 @@ private class BrowserGame(
     }
 
     private fun pauseRun() {
-        if (game.phase != GamePhase.PLAYING) return
+        if (game.world.phase != GamePhase.PLAYING) return
         game.pause()
         resetClock()
         if (tutorial != null) cancelInput()
@@ -513,8 +513,8 @@ private class BrowserGame(
     private fun recordProgress(events: List<GameEvent>) {
         val mode = game.mode as? GameMode.Standard ?: return
         // The best score is the browser's to keep: the highest Endless score across flights.
-        if (mode is GameMode.Endless && game.score > savedBest) {
-            savedBest = game.score
+        if (mode is GameMode.Endless && game.world.score > savedBest) {
+            savedBest = game.world.score
             writeSetting("best", savedBest.toString())
         }
         if (GameEvent.WIN !in events) return
@@ -531,9 +531,9 @@ private class BrowserGame(
             }
             GameMode.BossRush -> {
                 val best = rushBest
-                if (best == null || game.elapsed < best) {
-                    rushBest = game.elapsed
-                    writeSetting("rush-best", game.elapsed.toString())
+                if (best == null || game.world.elapsed < best) {
+                    rushBest = game.world.elapsed
+                    writeSetting("rush-best", game.world.elapsed.toString())
                 }
             }
             // Endless flies toward sunrise and never wins.
@@ -555,7 +555,7 @@ private class BrowserGame(
             }
             return
         }
-        val phase = game.phase
+        val phase = game.world.phase
         if (phase == displayedPhase) return
         val previous = displayedPhase
         displayedPhase = phase
@@ -603,10 +603,10 @@ private class BrowserGame(
         eyebrow.textContent = if (won) "Boss rush complete" else "Run ended"
         heading.textContent = if (won) "Rush clear" else "Sky closed"
         if (won) {
-            score.textContent = formatTime(game.elapsed)
+            score.textContent = formatTime(game.world.elapsed)
             scoreCaption.textContent = "Rush time"
         } else {
-            score.textContent = "${game.bossesDefeated}"
+            score.textContent = "${game.world.bossesDefeated}"
             scoreCaption.textContent = "of $total bosses defeated"
         }
         action.textContent = "Fly again"
@@ -625,21 +625,21 @@ private class BrowserGame(
                 won -> "Level clear"
                 else -> "Sky closed"
             }
-        score.textContent = game.score.toString()
+        score.textContent = game.world.score.toString()
         scoreCaption.textContent =
             if (level != null) {
                 "of ${level.wallCount} walls cleared"
-            } else if (game.score == 1) {
+            } else if (game.world.score == 1) {
                 "Wall cleared"
             } else {
                 "Walls cleared"
             }
         action.textContent = if (won && level?.next != null) "Next level" else "Fly again"
         val bosses =
-            when (game.bossesDefeated) {
+            when (game.world.bossesDefeated) {
                 0 -> ""
                 1 -> " · 1 boss"
-                else -> " · ${game.bossesDefeated} bosses"
+                else -> " · ${game.world.bossesDefeated} bosses"
             }
         details.textContent =
             when {
