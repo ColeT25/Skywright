@@ -10,6 +10,50 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class GameCoreTest {
+    @Test fun aLaterEndlessStartGeneratesTheFirstWallAtTheChosenDifficulty() {
+        val alwaysGustAndDrift =
+            object : Random() {
+                override fun nextBits(bitCount: Int) = 0
+            }
+        val game = GameCore(random = alwaysGustAndDrift, endlessStart = EndlessStart(sunrise = 60))
+        game.start()
+        assertEquals(180f, game.elapsed)
+        assertEquals(120, game.secondsToDawn())
+        assertEquals(170f, game.wallSpeed())
+        assertEquals(0, game.score)
+        assertTrue(game.nextBossAt >= game.elapsed + GameCore.BOSS_MIN_INTERVAL)
+        val first = game.walls.first()
+        assertEquals(164f - 32f * 0.60f, game.gapHeight(first))
+        assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
+        assertTrue(first.driftAmplitude > 0f)
+        assertTrue(game.gusts.first().x < first.x)
+        game.update(1f / 60f)
+        assertTrue(game.elapsed > 180f)
+        assertEquals(null, game.boss)
+    }
+
+    @Test fun aDirectStartUsesTheSameBossSetupAsTheBrowserShortcut() {
+        val shortcut =
+            GameCore().apply {
+                start()
+                summonBoss(BossKind.NIGHT_RAVEN)
+                boss?.provoke()
+            }
+        val direct = GameCore(endlessStart = EndlessStart(boss = BossKind.NIGHT_RAVEN, enraged = true))
+        direct.start()
+        repeat(30) {
+            shortcut.update(1f / 60f)
+            direct.update(1f / 60f)
+        }
+        assertEquals(shortcut.birdY, direct.birdY)
+        assertEquals(shortcut.boss?.state, direct.boss?.state)
+        assertEquals(shortcut.boss?.health, direct.boss?.health)
+        assertEquals(shortcut.boss?.enraged, direct.boss?.enraged)
+        assertEquals(shortcut.boss?.x, direct.boss?.x)
+        assertTrue(direct.walls.isEmpty())
+        assertFailsWith<IllegalArgumentException> { GameCore(bossRush = true, endlessStart = EndlessStart(60)) }
+    }
+
     @Test fun quickTapFlapsWithoutFiring() {
         val game = GameCore()
         game.start()

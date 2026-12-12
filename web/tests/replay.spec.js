@@ -76,6 +76,47 @@ test("the renderer stops at the CLI state of a seeded, unfinished replay", async
   );
 });
 
+test("an advanced Endless replay renders the sunrise and enraged boss from its session", async ({
+  page,
+}) => {
+  const { body, state } = withSession((run) => {
+    run(
+      "new",
+      "endless",
+      "--sunrise",
+      "60",
+      "--boss",
+      "raven",
+      "--enraged",
+      "--free",
+    );
+    run("wait", "250ms");
+  });
+  expect(state.sunrise).toBe("60%");
+  expect(state.boss.health).toBe("2/5");
+
+  await trackSun(page);
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.id === "sky" && text.startsWith("ENRAGED ")) {
+        window.bossTitle = text;
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await play(page, body);
+  await page.clock.runFor(600);
+  await expect(page.locator("#game")).toHaveAttribute(
+    "data-replay",
+    "complete",
+  );
+  expect(await sunY(page)).toBeCloseTo(384, 1);
+  expect(await page.evaluate(() => window.bossTitle)).toBe(
+    "ENRAGED NIGHT RAVEN",
+  );
+});
+
 test("a winning replay matches the CLI without writing progress or settings", async ({
   page,
 }) => {
