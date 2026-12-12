@@ -167,12 +167,6 @@ class GameCore internal constructor(
     /** The seed this run draws its randomness from. */
     val seed = seed
 
-    // The mode-specific rules below still read these; they move into per-mode rules next.
-    private val level = (mode as? GameMode.Level)?.level
-    private val bossRush = mode == GameMode.BossRush
-    private val endless = mode as? GameMode.Endless
-    private val practice = mode as? GameMode.Practice
-
     companion object {
         const val WIDTH = 360f
         const val HEIGHT = 720f
@@ -203,29 +197,23 @@ class GameCore internal constructor(
         const val ENRAGED_SCROLL = 0.6f
         const val GUST_DISPERSE_SECONDS = 0.5f
         const val RUSH_BREATHER = 2.5f
-        private const val GUST_LEAD = 82f
         private const val DAWN_SECONDS = 300f
 
         /** The seed a flight uses when none is chosen. */
         const val DEFAULT_SEED = 19
     }
 
-    init {
-        require(dawnSeconds > 0f)
-    }
-
     /** Play-testing aid: collisions are ignored so every attack can be watched. */
     var invincible = false
 
-    /** This run's state: everything that changes as it plays. */
-    val world = World(newRandom(seed), ModeState.of(mode))
+    /** How this run's mode plays, consulted wherever modes differ. */
+    internal val rules = ModeRules.of(mode, dawnSeconds)
 
-    // Each mode's own run state, or null in the other modes; per-mode rules take these over next.
-    private val endlessRun = world.modeState as? ModeState.Endless
-    private val rushRun = world.modeState as? ModeState.Rush
+    /** This run's state: everything that changes as it plays. */
+    val world = World(newRandom(seed), rules.newState())
 
     init {
-        setUpOpening()
+        rules.setUp(world)
     }
 
     /**
@@ -234,113 +222,19 @@ class GameCore internal constructor(
      */
     fun takeEvents(): List<GameEvent> = world.events.toList().also { world.events.clear() }
 
-    fun dawnProgress(): Float {
-        if (bossRush) {
-            val partial = world.boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
-            return (world.bossesDefeated + partial) / BossKind.entries.size
-        }
-        // Practice stays at dusk: it has no sunrise and nothing to clear.
-        if (practice != null) return 0f
-        val level = level ?: return (world.dawnClock / dawnSeconds).coerceIn(0f, 1f)
-        val bossHealth = level.boss?.health ?: 0
-        val bossDamage = if (world.bossesDefeated > 0) bossHealth else world.boss?.damage ?: 0
-        return (world.score + bossDamage).toFloat() / (level.wallCount + bossHealth)
-    }
+    /** How far through the flight the run is, from 0 to 1: toward dawn, through a level, or through the birds. */
+    fun progress(): Float = rules.progress(world)
 
-    /** Walls cleared plus the fraction of the flight to the next campaign wall. */
-    fun campaignWallProgress(): Float {
-        val plannedWalls = level?.walls ?: return world.score.toFloat()
-        val nextWall = plannedWalls.getOrNull(world.score) ?: return world.score.toFloat()
-        val clearOffset = WALL_WIDTH + BIRD_RADIUS - BIRD_X
-        val start = plannedWalls.getOrNull(world.score - 1)?.let { it.x + clearOffset } ?: 0f
-        val end = nextWall.x + clearOffset
-        return world.score + ((world.distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
-    }
-
-    fun gustChance(): Float = if (world.dawnClock < 25f) 0f else 0.06f + 0.10f * dawnProgress()
-
-    fun driftChance(): Float = if (world.dawnClock < 60f) 0f else 0.12f + 0.23f * dawnProgress()
+    /** Walls cleared plus the fraction of the way to the next authored wall; for levels, otherwise the score. */
+    fun campaignWallProgress(): Float = rules.wallProgress(world)
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
-    fun baseWallSpeed(): Float =
-        (level?.speed ?: practice?.speed ?: (110f + 100f * dawnProgress())) * (1f + ENRAGED_SCROLL * (world.boss?.fury ?: 0f))
+    fun baseWallSpeed(): Float = rules.baseSpeed(world) * (1f + ENRAGED_SCROLL * (world.boss?.fury ?: 0f))
 
     fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
-    fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - world.dawnClock).coerceAtLeast(0f)).toInt()
-
-    /** Lays out how this run begins: its clock, and its first walls, birds or breather. */
-    private fun setUpOpening() {
-        endlessRun?.dawnClock = (endless?.sunrise ?: 0) * dawnSeconds.toDouble() / 100
-        if (bossRush) {
-            checkNotNull(rushRun).breather = RUSH_OPENING
-        } else if (practice != null) {
-            practice.walls.forEach { wall ->
-                world.wallList +=
-                    Wall(
-                        world.nextWallId++,
-                        wall.x,
-                        gapCenter = if (wall.opened) wall.center else null,
-                        baseCenter = wall.center,
-                        openingHeight = wall.openingHeight,
-                    )
-            }
-        } else if (level == null) {
-            checkNotNull(endlessRun).nextBossAt = world.dawnClock + bossInterval()
-            val opener = endless?.opener
-            if (opener != null) {
-                summonBoss(opener.kind)
-                if (opener is OpeningBoss.Enraged) world.boss?.provoke()
-            } else if (checkNotNull(endlessRun).dawnClock > 0.0) {
-                // Use the regular generator at the chosen difficulty, without the tutorial walls.
-                spawnWalls()
-            } else {
-                addIntroWalls()
-            }
-        } else {
-            level.walls.forEach { wall ->
-                val id = world.nextWallId++
-                world.wallList +=
-                    Wall(
-                        id,
-                        wall.x,
-                        baseCenter = wall.center,
-                        weakHalfHeight = level.openingHeight / 2f - 2f,
-                        openingHeight = level.openingHeight,
-                        driftAmplitude = wall.drift,
-                    )
-                if (wall.wind != 0) {
-                    world.gustList += WindGust(wall.x - GUST_RECOVERY_DISTANCE - GUST_WIDTH, GUST_WIDTH, wall.wind, id)
-                }
-            }
-        }
-    }
-
-    private fun addIntroWalls() {
-        val introCenters = floatArrayOf(350f, 392f, 328f)
-        repeat(3) { index ->
-            world.wallList += Wall(world.nextWallId++, 340f + index * 400f, baseCenter = introCenters[index])
-        }
-    }
-
-    private fun bossInterval(): Float = BOSS_MIN_INTERVAL + world.random.nextFloat() * (BOSS_MAX_INTERVAL - BOSS_MIN_INTERVAL)
-
-    /** Endless only: clears the sky and brings a boss in right away. */
-    internal fun summonBoss(kind: BossKind = nextBossKind()) {
-        if (endless == null || world.boss != null) return
-        world.wallList.clear()
-        world.gustList.clear()
-        world.pulseList.clear()
-        spawnBoss(kind)
-    }
-
-    /** Endless bosses escalate from the owl to the raven, then stay at the raven. */
-    private fun nextBossKind(): BossKind = BossKind.entries[min(world.bossesDefeated, BossKind.entries.lastIndex)]
-
-    private fun spawnBoss(kind: BossKind = nextBossKind()) {
-        endlessRun?.bossPending = false
-        world.boss = BossFight(kind, world.events::add)
-    }
+    /** Endless only: seconds left until dawn. */
+    fun secondsToDawn(): Int = rules.secondsToDawn(world)
 
     fun start() {
         if (world.phase != GamePhase.READY) return
@@ -382,9 +276,7 @@ class GameCore internal constructor(
     }
 
     fun cancelPress() {
-        world.moth.pressed = false
-        world.moth.pressTime = 0f
-        world.moth.gliding = false
+        world.moth.cancelHold()
     }
 
     /** Quick taps and the start of holds move the moth without spending a shot. */
@@ -411,11 +303,8 @@ class GameCore internal constructor(
 
     fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || dt <= 0f) return
-        // The dawn clock and the next boss timer wait while a boss is in the sky.
-        // Boss rush is timed, so its clock never stops.
         world.flightSeconds += dt
-        // Endless's dawn clock waits while a boss is in the sky.
-        if (world.boss == null) endlessRun?.let { it.dawnClock += dt }
+        rules.beforeStep(world, dt)
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
         if (world.moth.pressed && !world.moth.gliding) {
@@ -533,99 +422,9 @@ class GameCore internal constructor(
         if (world.boss?.gone == true) {
             world.boss = null
             world.bossesDefeated++
-            if (bossRush) {
-                world.score = world.bossesDefeated
-                checkNotNull(rushRun).breather = RUSH_BREATHER
-            } else if (endless != null) {
-                world.score += BOSS_BONUS
-                checkNotNull(endlessRun).nextBossAt = world.dawnClock + bossInterval()
-            }
+            rules.afterBossDefeated(world)
         }
-
-        if (bossRush) {
-            if (world.boss == null) {
-                if (world.bossesDefeated == BossKind.entries.size) {
-                    cancelPress()
-                    world.phase = GamePhase.WON
-                    world.events += GameEvent.WIN
-                } else {
-                    val rush = checkNotNull(rushRun)
-                    rush.breather -= dt
-                    if (rush.breather <= 0f) spawnBoss(BossKind.entries[world.bossesDefeated])
-                }
-            }
-            return
-        }
-        if (level != null) {
-            if (world.score == level.wallCount && world.boss == null) {
-                val kind = level.boss
-                if (kind != null && world.bossesDefeated == 0) {
-                    world.boss = BossFight(kind, world.events::add)
-                } else {
-                    cancelPress()
-                    world.phase = GamePhase.WON
-                    world.events += GameEvent.WIN
-                }
-            }
-            return
-        }
-        // Practice lays out its walls once and never spawns or wins.
-        if (practice != null) return
-        if (world.boss != null) return
-        val state = checkNotNull(endlessRun)
-        if (!state.bossPending && world.dawnClock >= state.nextBossAt) state.bossPending = true
-        if (state.bossPending) {
-            // Walls already in the sky clear out before the boss arrives.
-            if (world.wallList.all { it.scored }) spawnBoss()
-            return
-        }
-        spawnWalls()
-    }
-
-    private fun spawnWalls() {
-        val state = checkNotNull(endlessRun)
-        while ((world.wallList.lastOrNull()?.x ?: 0f) < WIDTH + 560f) {
-            val progress = dawnProgress()
-            val chance = gustChance()
-            val gustBeforeWall = chance > 0f && !state.lastGapHadGust && world.random.nextFloat() < chance
-            val minSpacing =
-                if (gustBeforeWall) {
-                    WALL_WIDTH + GUST_LEAD + GUST_WIDTH + GUST_RECOVERY_DISTANCE + 4f
-                } else {
-                    390f
-                }
-            val spacing = minSpacing + world.random.nextInt(0, 3) * 18f
-            val previousWall = world.wallList.lastOrNull()
-            // After a boss the sky is empty, so the next wall starts just off screen.
-            val previousX = previousWall?.x ?: (WIDTH - 230f)
-            val nextX = previousX + spacing
-            val previousCenter = previousWall?.baseCenter ?: 350f
-            val drifting = driftChance().let { it > 0f && world.random.nextFloat() < it }
-            val amplitude = if (drifting) 28f + 30f * progress else 0f
-            val center =
-                (previousCenter + world.random.nextInt(-68, 69))
-                    .coerceIn(TOP + 120f + amplitude, BOTTOM - 120f - amplitude)
-            if (gustBeforeWall) {
-                world.gustList +=
-                    WindGust(
-                        previousX + WALL_WIDTH + GUST_LEAD,
-                        GUST_WIDTH,
-                        if (world.random.nextBoolean()) -1 else 1,
-                        world.nextWallId,
-                    )
-            }
-            world.wallList +=
-                Wall(
-                    world.nextWallId++,
-                    nextX,
-                    baseCenter = center,
-                    weakHalfHeight = 80f - 44f * progress,
-                    openingHeight = 164f - 32f * progress,
-                    driftAmplitude = amplitude,
-                    driftPhase = if (drifting) world.random.nextFloat() * 6.283185f else 0f,
-                )
-            state.lastGapHadGust = gustBeforeWall
-        }
+        rules.afterStep(world, dt)
     }
 
     fun gapHeight(wall: Wall): Float = wall.openingHeight

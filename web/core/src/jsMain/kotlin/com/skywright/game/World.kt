@@ -84,6 +84,18 @@ class World internal constructor(
 
     fun activeGust(): WindGust? = gustList.firstOrNull { GameCore.BIRD_X >= it.x && GameCore.BIRD_X <= it.x + it.width }
 
+    /** Ends the run in a win. */
+    internal fun win() {
+        moth.cancelHold()
+        phase = GamePhase.WON
+        events += GameEvent.WIN
+    }
+
+    /** Brings a [kind] of bird into the sky, reporting what it does to this run's events. */
+    internal fun spawnBoss(kind: BossKind) {
+        boss = BossFight(kind, events::add)
+    }
+
     /** Test setup: replaces the walls in the sky with [replacements]. */
     internal fun replaceWalls(vararg replacements: Wall) {
         wallList.clear()
@@ -114,6 +126,13 @@ class Moth internal constructor() {
         internal set
     internal var pressed = false
     internal var pressTime = 0f
+
+    /** Lets go of any hold in progress without firing. */
+    internal fun cancelHold() {
+        pressed = false
+        pressTime = 0f
+        gliding = false
+    }
 }
 
 /** The state only one mode keeps during a run. */
@@ -138,13 +157,4 @@ internal sealed class ModeState {
     }
 
     data object None : ModeState()
-
-    companion object {
-        fun of(mode: GameMode): ModeState =
-            when (mode) {
-                is GameMode.Endless -> Endless()
-                GameMode.BossRush -> Rush()
-                is GameMode.Level, is GameMode.Practice -> None
-            }
-    }
 }

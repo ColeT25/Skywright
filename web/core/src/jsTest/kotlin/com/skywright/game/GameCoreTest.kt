@@ -397,7 +397,7 @@ class GameCoreTest {
         repeat(40) { game.update(1f / 60f) }
         assertEquals(GamePhase.PLAYING, game.world.phase)
         assertTrue(game.world.dawnClock > 0.5f)
-        assertEquals(1f, game.dawnProgress(), 0.001f)
+        assertEquals(1f, game.progress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
         assertFalse(GameEvent.WIN in game.takeEvents())
@@ -438,7 +438,7 @@ class GameCoreTest {
                     assertTrue(world.nextBossAt - world.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
                 if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.dawnClock
-                if (sunriseScore == null && game.dawnProgress() == 1f) sunriseScore = world.score
+                if (sunriseScore == null && game.progress() == 1f) sunriseScore = world.score
                 world.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
                 if (world.phase == GamePhase.OVER) {
                     failureState =
@@ -566,8 +566,7 @@ class GameCoreTest {
         val world = game.world
         assertTrue(world.walls.isEmpty())
         game.start()
-        game.summonBoss()
-        assertEquals(null, world.boss, "Boss rush brings its own birds")
+        assertEquals(null, world.boss, "Boss rush brings its own birds after a breather")
         var heldFrames = 0
         val order = mutableListOf<BossKind>()
         var failureState: String? = null
@@ -592,7 +591,7 @@ class GameCoreTest {
         if (world.phase != GamePhase.WON) return failureState ?: "still flying: ${world.phase}"
         assertEquals(BossKind.entries.toList(), order.toList())
         assertEquals(3, world.score)
-        assertEquals(1f, game.dawnProgress())
+        assertEquals(1f, game.progress())
         assertTrue(world.walls.isEmpty())
         assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
         return null
@@ -653,7 +652,6 @@ class GameCoreTest {
         assertEquals(listOf(350f, null), game.world.walls.map { it.gapCenter }, "Only the opened wall starts open")
         assertEquals(listOf(246f, 200f), game.world.walls.map { it.openingHeight })
         game.start()
-        game.summonBoss()
         assertEquals(null, game.world.boss, "Practice has no birds")
         // Hold the moth in the open doorway past the first wall, before the closed second one arrives.
         repeat(300) {
@@ -663,15 +661,15 @@ class GameCoreTest {
         assertEquals(1, game.world.score)
         assertEquals(GamePhase.PLAYING, game.world.phase, "Clearing a practice wall does not win")
         assertEquals(90f, game.baseWallSpeed())
-        assertEquals(0f, game.dawnProgress(), "The sky stays at dusk")
+        assertEquals(0f, game.progress(), "The sky stays at dusk")
         assertTrue(game.world.walls.size <= layout.size && game.world.gusts.isEmpty(), "Nothing new is spawned")
     }
 
-    @Test fun summoningIsOnlyForEndless() {
-        val game = GameCore(GameMode.Level(Campaign.levels.first()))
-        game.summonBoss()
-        assertEquals(null, game.world.boss)
-        assertEquals(6, game.world.walls.size)
+    @Test fun everyModePlaysByItsOwnRules() {
+        assertTrue(GameCore(GameMode.Level(Campaign.levels.first())).rules is LevelRules)
+        assertTrue(GameCore(GameMode.Endless()).rules is EndlessRules)
+        assertTrue(GameCore(GameMode.BossRush).rules is RushRules)
+        assertTrue(GameCore(GameMode.Practice(emptyList())).rules is PracticeRules)
     }
 
     @Test fun driftingBandsSwayAndTheDoorwayOpensWhereTheBandWas() {
@@ -733,7 +731,7 @@ class GameCoreTest {
         if (world.phase != GamePhase.WON) return failureState ?: "still flying: ${world.phase}"
         assertEquals(level.wallCount, world.score)
         assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
-        assertEquals(1f, game.dawnProgress(), 0.001f)
+        assertEquals(1f, game.progress(), 0.001f)
         if (level.boss == null) {
             assertEquals(null, bossArrivedAtScore)
         } else {
@@ -795,4 +793,12 @@ class GameCoreTest {
         game.update(step)
         return (game.world.moth.y - before) / step - game.world.moth.vy
     }
+
+    /** Endless only: clears the sky and brings a bird in now, through the Endless rules. */
+    private fun GameCore.summonBoss(kind: BossKind? = null) {
+        val endless = rules as EndlessRules
+        if (kind == null) endless.summon(world) else endless.summon(world, kind)
+    }
+
+    private fun GameCore.gustChance(): Float = (rules as EndlessRules).gustChance(world)
 }
