@@ -38,6 +38,12 @@ class BossTuning(
  * Add a bird as an entry of whichever enum fits; [entries] picks it up.
  */
 sealed interface BossKind {
+    /**
+     * The bird's stable identifier, such as "raven". Clients use it in flags,
+     * saved files and URLs, so changing it breaks those. Display text is [title].
+     */
+    val id: String
+
     /** The bird's place in the escalation order, from 0. */
     val rank: Int
     val tuning: BossTuning
@@ -49,15 +55,20 @@ sealed interface BossKind {
     companion object {
         /** Every bird, in escalation order. */
         val entries: List<BossKind> = (CalmBoss.entries + EnrageableBoss.entries).sortedBy { it.rank }
+
+        /** The bird with this [id], or null if there is none. */
+        fun withId(id: String): BossKind? = entries.firstOrNull { it.id == id }
     }
 }
 
 /** Birds that fight at one pace until they fall. */
 enum class CalmBoss(
+    override val id: String,
     override val rank: Int,
     override val tuning: BossTuning,
 ) : BossKind {
     GREY_OWL(
+        id = "owl",
         rank = 0,
         BossTuning(
             "Grey Owl",
@@ -75,11 +86,13 @@ enum class CalmBoss(
 
 /** Birds that become enraged when their health falls to [enrageAt]. */
 enum class EnrageableBoss(
+    override val id: String,
     override val rank: Int,
     val enrageAt: Int,
     override val tuning: BossTuning,
 ) : BossKind {
     KESTREL(
+        id = "kestrel",
         rank = 1,
         enrageAt = 1,
         BossTuning(
@@ -95,6 +108,7 @@ enum class EnrageableBoss(
         ),
     ),
     NIGHT_RAVEN(
+        id = "raven",
         rank = 2,
         enrageAt = 2,
         BossTuning(
@@ -116,6 +130,12 @@ enum class EnrageableBoss(
             raisesWind = true,
         ),
     ),
+    ;
+
+    companion object {
+        /** The enrageable bird with this [id], or null if no bird with that id can be enraged. */
+        fun withId(id: String): EnrageableBoss? = entries.firstOrNull { it.id == id }
+    }
 }
 
 enum class BossState { ENTER, HOVER, TELEGRAPH, SWOOP, RETURN, CHARGE, ENRAGE, DEFEATED }

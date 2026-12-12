@@ -1,7 +1,6 @@
 package com.skywright.game.web
 
 import com.skywright.game.BossKind
-import com.skywright.game.CalmBoss
 import com.skywright.game.Campaign
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.FlightLevel
@@ -196,12 +195,11 @@ private class BrowserGame(
             level != null -> startLevel(level)
             params.has("rush") -> startRush()
             params.has("boss") -> {
-                // `?boss` brings the owl; `?boss=kestrel` or `?boss=raven` picks a bird, and `&enraged` enrages it.
-                val name = params.get("boss").orEmpty().lowercase()
-                val kind =
-                    BossKind.entries.firstOrNull { name.isNotEmpty() && shortcutName(it).contains(name) }
-                        ?: BossKind.entries.first()
-                val opener = if (params.has("enraged") && kind is EnrageableBoss) OpeningBoss.Enraged(kind) else OpeningBoss.Calm(kind)
+                // `?boss` brings the first bird; `?boss=<id>`, such as `?boss=raven`, picks one, and
+                // `&enraged` enrages it if it can be. A play-testing shortcut ignores what it can't do.
+                val id = params.get("boss").orEmpty().lowercase()
+                val enraged = EnrageableBoss.withId(id)?.takeIf { params.has("enraged") }
+                val opener = enraged?.let { OpeningBoss.Enraged(it) } ?: OpeningBoss.Calm(BossKind.withId(id) ?: BossKind.entries.first())
                 game = GameCore(GameMode.Endless(opener = opener))
                 runAction()
             }
@@ -616,13 +614,6 @@ private class BrowserGame(
         button.querySelector("span")?.textContent = if (enabled) "on" else "off"
     }
 }
-
-/** How the `?boss=` shortcut names a bird: "grey_owl", "kestrel", "night_raven"; any part of the name matches. */
-private fun shortcutName(kind: BossKind): String =
-    when (kind) {
-        is CalmBoss -> kind.name
-        is EnrageableBoss -> kind.name
-    }.lowercase()
 
 /** Formats seconds as m:ss.t, such as 1:07.4. */
 private fun formatTime(seconds: Float): String {

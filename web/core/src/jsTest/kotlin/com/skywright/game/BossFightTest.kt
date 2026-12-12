@@ -337,6 +337,21 @@ class BossFightTest {
         assertEquals(listOf(CalmBoss.GREY_OWL, EnrageableBoss.KESTREL, EnrageableBoss.NIGHT_RAVEN), BossKind.entries)
     }
 
+    @Test fun everyBirdHasItsOwnIdAndOnlyEnrageableBirdsAnswerAsEnrageable() {
+        assertEquals(
+            BossKind.entries.size,
+            BossKind.entries
+                .map { it.id }
+                .toSet()
+                .size,
+            "Ids must be unique",
+        )
+        BossKind.entries.forEach { assertEquals(it, BossKind.withId(it.id)) }
+        assertEquals(EnrageableBoss.NIGHT_RAVEN, EnrageableBoss.withId("raven"))
+        assertNull(EnrageableBoss.withId("owl"), "The owl exists but has no enraged phase")
+        assertNull(BossKind.withId("eagle"))
+    }
+
     @Test fun campaignHasThreeChaptersOfFiveEndingInBosses() {
         assertEquals(3, Campaign.chapters.size)
         Campaign.chapters.forEachIndexed { index, chapter ->
