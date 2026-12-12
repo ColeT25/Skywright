@@ -549,6 +549,8 @@ private class BrowserGame(
                 when (game.mode) {
                     GameMode.BossRush -> showRushResults(phase == GamePhase.WON)
                     is GameMode.Level, is GameMode.Endless -> showFlightResults(phase)
+                    // Practice flies only inside the tutorial, which shows its own guide instead of results.
+                    is GameMode.Practice -> Unit
                 }
             GamePhase.PLAYING -> Unit
         }

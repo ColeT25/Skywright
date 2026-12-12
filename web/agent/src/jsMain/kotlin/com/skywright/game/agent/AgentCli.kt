@@ -218,7 +218,7 @@ internal fun encodeSession(run: AgentRun): String =
 private fun sessionMode(
     data: dynamic,
     flight: String,
-): GameMode {
+): GameMode.Standard {
     val mode = FlightNames.mode(flight) ?: throw IllegalArgumentException("The session file has an unknown flight.")
     if (data.sunrise == null && data.boss == null && data.enraged == null) return mode
     require(mode is GameMode.Endless) { "Start options are only available for Endless." }
