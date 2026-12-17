@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 // core holds the simulation; site (the browser game) and agent (the
 // command-line version) each build their own program on top of it.
 plugins {
-    kotlin("multiplatform") version "2.0.21" apply false
+    kotlin("multiplatform") version "2.5.0" apply false
     id("com.diffplug.spotless") version "7.2.1"
 }
 
