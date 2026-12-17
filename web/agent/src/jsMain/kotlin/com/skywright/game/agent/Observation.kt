@@ -199,9 +199,18 @@ private fun describeBoss(
                 )
         else -> Unit
     }
+    // Shots advance on the boss clock except during its roar and after defeat.
+    // Report velocity per game second so it matches timeMs and position deltas.
+    val shotTimeScale = if (boss.state == BossState.ENRAGE || boss.defeated) 1f else boss.tempo
     val shots =
         boss.shots.filter { it.x - it.radius < GameCore.WIDTH }.map { shot ->
-            linkedMapOf<String, Any?>("x" to shot.x, "y" to shot.y, "vx" to shot.vx, "vy" to shot.vy, "radius" to shot.radius).apply {
+            linkedMapOf<String, Any?>(
+                "x" to shot.x,
+                "y" to shot.y,
+                "vx" to (shot.vx * shotTimeScale),
+                "vy" to (shot.vy * shotTimeScale),
+                "radius" to shot.radius,
+            ).apply {
                 shot.laneY?.let { put("lane", it) }
             }
         }
