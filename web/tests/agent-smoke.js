@@ -136,7 +136,11 @@ try {
 
   let spawned = null;
   for (let i = 0; i < 600 && kestrel.session.tick < 1800; i += 1) {
-    assert.equal(kestrel.state.phase, "playing", "The moth must survive until the shot appears.");
+    assert.equal(
+      kestrel.state.phase,
+      "playing",
+      "The moth must survive until the shot appears.",
+    );
     const command = nextKestrelControl(kestrel);
     kestrel = runInSession(sessionName, ...command);
     if (kestrel.state.boss?.shots?.length) {
@@ -145,19 +149,30 @@ try {
     }
   }
 
-  assert.ok(spawned, "The enraged Kestrel must fire within 30 simulated seconds.");
+  assert.ok(
+    spawned,
+    "The enraged Kestrel must fire within 30 simulated seconds.",
+  );
   assert.equal(spawned.state.boss.name, "Kestrel");
   assert.equal(spawned.state.boss.enraged, true);
   const shot = spawned.state.boss.shots[0];
-  assert.equal(shot.lane, undefined, "The regression measures the Kestrel's blast.");
+  assert.equal(
+    shot.lane,
+    undefined,
+    "The regression measures the Kestrel's blast.",
+  );
   const afterOneTick = runInSession(sessionName, "wait", "0ms");
   assert.equal(afterOneTick.state.phase, "playing");
   assert.equal(afterOneTick.session.tick - spawned.session.tick, 1);
-  assert.ok(afterOneTick.state.boss?.shots?.length, "The shot must remain in flight.");
+  assert.ok(
+    afterOneTick.state.boss?.shots?.length,
+    "The shot must remain in flight.",
+  );
 
   // Shot coordinates are game-space positions; wall scrolling is independent.
   const movedShot = afterOneTick.state.boss.shots[0];
-  const elapsedSeconds = (afterOneTick.session.tick - spawned.session.tick) / 60;
+  const elapsedSeconds =
+    (afterOneTick.session.tick - spawned.session.tick) / 60;
   const dx = movedShot.x - shot.x;
   const dy = movedShot.y - shot.y;
   assert.ok(
