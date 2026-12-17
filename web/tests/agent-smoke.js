@@ -22,6 +22,40 @@ function run(...args) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+function runInSession(sessionName, ...args) {
+  const result = spawnSync(
+    process.execPath,
+    [cli, ...args, "--session", sessionName],
+    { cwd: scratch, encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return {
+    state: JSON.parse(result.stdout),
+    session: JSON.parse(readFileSync(join(scratch, sessionName), "utf8")),
+  };
+}
+
+function nextKestrelControl(record) {
+  const state = record.state;
+  const y = state.moth.y;
+  const vy = state.moth.vy;
+  const projectedY = y + vy * 0.1 + 0.5 * 850 * 0.1 * 0.1;
+
+  if (state.moth.held) {
+    return state.boss?.state === "diving" ? ["release"] : ["wait", "83.3333ms"];
+  }
+  if (state.boss?.diveLane) return ["press"];
+  if (state.boss?.state === "diving") {
+    const topSafe = state.boss.y - state.boss.radius - state.moth.radius - 8;
+    return y > topSafe || projectedY > topSafe
+      ? ["flap"]
+      : ["wait", "83.3333ms"];
+  }
+  return y > 430 && vy > 0 && projectedY > 520
+    ? ["flap"]
+    : ["wait", "83.3333ms"];
+}
+
 try {
   const help = run("help");
   assert.equal(help.code, 0, help.stderr);
@@ -82,6 +116,58 @@ try {
   assert.equal(mistake.code, 1);
   assert.equal(mistake.stdout, "");
   assert.match(mistake.stderr, /^error: Unknown command/);
+
+  const sessionName = "kestrel.json";
+  let kestrel = runInSession(
+    sessionName,
+    "new",
+    "endless",
+    "--boss",
+    "kestrel",
+    "--enraged",
+    "--seed",
+    "29",
+    "--turn-ms",
+    "16.6667",
+  );
+  assert.equal(kestrel.session.seed, 29);
+  assert.equal(kestrel.session.turnTicks, 1);
+  assert.match(kestrel.state.mode, /^timed,/);
+
+  let spawned = null;
+  for (let i = 0; i < 600 && kestrel.session.tick < 1800; i += 1) {
+    assert.equal(kestrel.state.phase, "playing", "The moth must survive until the shot appears.");
+    const command = nextKestrelControl(kestrel);
+    kestrel = runInSession(sessionName, ...command);
+    if (kestrel.state.boss?.shots?.length) {
+      spawned = kestrel;
+      break;
+    }
+  }
+
+  assert.ok(spawned, "The enraged Kestrel must fire within 30 simulated seconds.");
+  assert.equal(spawned.state.boss.name, "Kestrel");
+  assert.equal(spawned.state.boss.enraged, true);
+  const shot = spawned.state.boss.shots[0];
+  assert.equal(shot.lane, undefined, "The regression measures the Kestrel's blast.");
+  const afterOneTick = runInSession(sessionName, "wait", "0ms");
+  assert.equal(afterOneTick.state.phase, "playing");
+  assert.equal(afterOneTick.session.tick - spawned.session.tick, 1);
+  assert.ok(afterOneTick.state.boss?.shots?.length, "The shot must remain in flight.");
+
+  // Shot coordinates are game-space positions; wall scrolling is independent.
+  const movedShot = afterOneTick.state.boss.shots[0];
+  const elapsedSeconds = (afterOneTick.session.tick - spawned.session.tick) / 60;
+  const dx = movedShot.x - shot.x;
+  const dy = movedShot.y - shot.y;
+  assert.ok(
+    Math.abs(dx - shot.vx * elapsedSeconds) < 0.11,
+    "Reported vx must match the CLI's one-tick x displacement.",
+  );
+  assert.ok(
+    Math.abs(dy - shot.vy * elapsedSeconds) < 0.11,
+    "Reported vy must match the CLI's one-tick y displacement.",
+  );
 
   console.log("Agent CLI smoke test passed.");
 } finally {
