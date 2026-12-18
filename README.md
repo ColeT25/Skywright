@@ -32,6 +32,11 @@ On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
 - `?god` makes the moth unable to crash, so you can watch a boss's full pattern. It combines with the others, as in `?god&boss=raven`.
 - `?enraged` starts the `?boss` bird already enraged, as in `?boss=raven&enraged`.
 
+The World 4 preview is playable at `http://localhost:8000/?level=4-1` or with
+`node web/build/agent/skywright.js new 4-1`. It uses the existing flight controls.
+Watch the cut edges as you approach, since some openings keep drifting.
+See the [World 4 playtest and Storm Crow handoff](docs/WORLD_4_PREVIEW.md).
+
 On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
 
 ## Agent play
@@ -72,7 +77,7 @@ Choose **Tutorial** from the start menu or the loss screen to practice flapping,
 - **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best. Drifting bands start appearing after the first minute. Every two to three minutes of flight, a boss arrives; defeating it adds 5 to your score. The dawn clock pauses during boss fights.
 - A quick tap flaps upward without firing. Gravity pulls you back down.
 - Keep a finger down for about a fifth of a second to unfold the moth's wings and glide. The glide slopes downward and gradually speeds up the passing walls. Releasing eases the walls back to the current pace. A dashed line shows where a burst would go and turns cyan when aligned with a glowing band.
-- Release a glide to fire at the moth's height **at release**. The burst targets the nearest visible closed wall. A miss flashes red; a hit cuts a fixed doorway **centered on that wall's target marker**. Only one burst can be in flight, and the gust takes 0.9 seconds to recharge.
+- Release a glide to fire at the moth's height **at release**. The burst targets the nearest visible closed wall. A miss flashes red; a hit cuts a doorway **centered on that wall's target marker**. Only one burst can be in flight, and the gust takes 0.9 seconds to recharge.
 - Releasing when no closed wall is visible or the gust is recharging simply ends the glide. The charge bar shows when another burst is ready.
 - Fly through doorways to score. In Endless, newly generated walls get narrower openings and move faster as dawn approaches.
 - Marked updrafts and downdrafts push the moth in the direction of their arrows. Crosswinds places them at fixed points. In Endless, wind can spawn after the first 25 seconds and becomes more common toward sunrise.

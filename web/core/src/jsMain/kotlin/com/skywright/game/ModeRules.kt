@@ -73,7 +73,7 @@ internal class LevelRules(
                     baseCenter = wall.center,
                     weakHalfHeight = level.openingHeight / 2f - 2f,
                     openingHeight = level.openingHeight,
-                    driftAmplitude = wall.drift,
+                    movement = wall.movement,
                 )
             if (wall.wind != 0) {
                 world.gustList +=
@@ -250,7 +250,7 @@ internal class EndlessRules(
                     baseCenter = center,
                     weakHalfHeight = 80f - 44f * progress,
                     openingHeight = 164f - 32f * progress,
-                    driftAmplitude = amplitude,
+                    movement = if (drifting) WallMovement.DriftUntilCut(amplitude) else WallMovement.Stationary,
                     driftPhase = if (drifting) world.random.nextFloat() * 6.283185f else 0f,
                 )
             state.lastGapHadGust = gustBeforeWall

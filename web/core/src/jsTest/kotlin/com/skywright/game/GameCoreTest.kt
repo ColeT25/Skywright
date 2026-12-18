@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class GameCoreTest {
@@ -23,7 +24,7 @@ class GameCoreTest {
         assertEquals(0, game.world.score)
         assertTrue(game.world.nextBossAt >= game.world.dawnClock + GameCore.BOSS_MIN_INTERVAL)
         val first = game.world.walls.first()
-        assertEquals(164f - 32f * 0.60f, game.gapHeight(first))
+        assertEquals(164f - 32f * 0.60f, first.openingHeight)
         assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
         assertTrue(first.driftAmplitude > 0f)
         assertTrue(
@@ -332,7 +333,7 @@ class GameCoreTest {
             .x = 20f
         game.world.walls
             .first()
-            .gapCenter = 350f
+            .cut(350f)
         game.update(1f / 60f)
         game.world.walls[1].x = GameCore.BIRD_X
         game.update(1f / 60f)
@@ -532,7 +533,7 @@ class GameCoreTest {
     @Test fun simulationRecordsDescribeThemselvesForTestFailures() {
         val records =
             listOf(
-                Wall(1, 200f, baseCenter = 300f, driftAmplitude = 20f, driftPhase = 1f),
+                Wall(1, 200f, baseCenter = 300f, movement = WallMovement.DriftUntilCut(20f), driftPhase = 1f),
                 Pulse(1, 100f, 300f),
                 Spark(1f, 2f, 3f, 4f, 0.5f, warm = true),
                 WindGust(10f, GameCore.GUST_WIDTH, -1, 2),
@@ -675,14 +676,18 @@ class GameCoreTest {
     @Test fun driftingBandsSwayAndTheDoorwayOpensWhereTheBandWas() {
         val game = GameCore()
         game.start()
-        val wall = Wall(99, 300f, baseCenter = 350f, weakHalfHeight = 200f, driftAmplitude = 40f)
+        val wall = Wall(99, 300f, baseCenter = 350f, weakHalfHeight = 200f, movement = WallMovement.DriftUntilCut(40f))
         game.world.replaceWalls(wall)
         assertEquals(350f, wall.weakCenter)
         game.update(0.25f)
         val swayed = wall.weakCenter
         assertNotEquals(350f, swayed)
         assertEquals(350f + 40f * kotlin.math.sin(GameCore.DRIFT_RATE * 0.25f), swayed, 0.01f)
-        assertEquals(wall.weakCenterIn(0.5f), Wall(1, 0f, baseCenter = 350f, driftAmplitude = 40f).weakCenterIn(0.75f), 0.01f)
+        assertEquals(
+            wall.weakCenterIn(0.5f),
+            Wall(1, 0f, baseCenter = 350f, movement = WallMovement.DriftUntilCut(40f)).weakCenterIn(0.75f),
+            0.01f,
+        )
         game.beginPress()
         repeat(12) { game.update(1f / 60f) }
         game.endPress(0.2f)
@@ -690,6 +695,78 @@ class GameCoreTest {
         val opened = checkNotNull(wall.gapCenter)
         repeat(10) { game.update(1f / 60f) }
         assertEquals(opened, wall.gapCenter, "An opened doorway stops moving")
+    }
+
+    @Test fun driftingWallsRequirePositiveFiniteAmplitude() {
+        for (amplitude in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertFailsWith<IllegalArgumentException> { WallMovement.DriftUntilCut(amplitude) }
+            assertFailsWith<IllegalArgumentException> { WallMovement.DriftThroughCut(amplitude) }
+        }
+    }
+
+    @Test fun worldFourPreviewTeachesMotionBeforeMixingItWithDrafts() {
+        val preview = checkNotNull(Campaign.flight("4-1"))
+        assertEquals(null, preview.next)
+        assertEquals("3-5", Campaign.levels.last().code)
+        assertEquals(null, Campaign.levels.last().next)
+        assertEquals(
+            listOf(WallMovement.DriftThroughCut(22f), WallMovement.Stationary, WallMovement.Stationary, WallMovement.DriftThroughCut(34f)),
+            preview.walls.map { it.movement },
+        )
+        val game = GameCore(GameMode.Level(preview))
+        assertEquals(listOf(-1, 1), game.world.gusts.map { it.direction })
+        assertEquals(listOf(2, 3), game.world.gusts.map { draft -> game.world.walls.indexOfFirst { it.id == draft.nextWallId } })
+        for (draft in game.world.gusts) {
+            val wall = game.world.walls.single { it.id == draft.nextWallId }
+            assertEquals(GameCore.GUST_RECOVERY_DISTANCE, wall.x - draft.x - draft.width)
+        }
+        assertEquals(null, guidedLevel(preview, GameCore.DEFAULT_SEED))
+    }
+
+    @Test fun previewOpeningKeepsItsPhaseThroughCutAndCollisionUsesItsMovingEdge() {
+        val game = GameCore(GameMode.Level(checkNotNull(Campaign.flight("4-1"))))
+        val wall = game.world.walls.first()
+        val step = 1f / 60f
+        game.start()
+        game.beginPress()
+        repeat(12) { game.update(step) }
+        game.endPress(0.2f)
+        assertEquals(null, wall.opening)
+
+        repeat(30) {
+            if (wall.opening == null) {
+                val phaseAtImpact = wall.driftPhase + GameCore.DRIFT_RATE * step
+                val centerAtImpact = wall.weakCenterIn(step)
+                game.update(step)
+                if (wall.opening != null) {
+                    assertEquals(phaseAtImpact, wall.driftPhase)
+                    assertEquals(centerAtImpact, assertNotNull(wall.gapCenter), 0.001f)
+                }
+            }
+        }
+        val cut = assertNotNull(wall.opening)
+        val nextCenter = wall.weakCenterIn(step)
+        game.update(step)
+        assertEquals(nextCenter, assertNotNull(wall.gapCenter), 0.001f)
+
+        // Let the gap swing back up, then test a height that would clear the original cut.
+        game.invincible = true
+        repeat(90) { game.update(step) }
+        game.invincible = false
+        wall.x = GameCore.BIRD_X
+        val moth = game.world.moth
+        val nextBottom = wall.weakCenterIn(step) + wall.openingHeight / 2f
+        moth.y = nextBottom - GameCore.BIRD_RADIUS - 1f
+        moth.vy = -GameCore.GRAVITY * step
+        game.update(step)
+        assertEquals(GamePhase.PLAYING, game.world.phase)
+        assertEquals(nextBottom, assertNotNull(wall.opening).bottom, 0.001f)
+
+        moth.y = wall.weakCenterIn(step) + wall.openingHeight / 2f - GameCore.BIRD_RADIUS + 1f
+        moth.vy = -GameCore.GRAVITY * step
+        assertTrue(moth.y + GameCore.BIRD_RADIUS < cut.bottom)
+        game.update(step)
+        assertEquals(GamePhase.OVER, game.world.phase)
     }
 
     @Test fun everyLevelCanBeClearedThroughItsFinalWall() {

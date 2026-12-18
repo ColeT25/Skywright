@@ -99,13 +99,14 @@ class AgentRunTest {
     }
 
     @Test fun everyModeReadsBackFromItsFlightName() {
-        val modes = Campaign.levels.map { GameMode.Level(it) } + GameMode.Endless() + GameMode.BossRush
+        val preview = checkNotNull(Campaign.flight("4-1"))
+        val modes = (Campaign.levels + preview).map { GameMode.Level(it) } + GameMode.Endless() + GameMode.BossRush
         modes.forEach { assertEquals(it, FlightNames.mode(FlightNames.of(it))) }
-        assertEquals(null, FlightNames.mode("4-1"))
+        assertEquals(null, FlightNames.mode("4-2"))
     }
 
     @Test fun unknownFlightsAreRejected() {
-        assertFailsWith<IllegalArgumentException> { RunSetup("4-1") }
+        assertFailsWith<IllegalArgumentException> { RunSetup("4-2") }
         assertFailsWith<IllegalArgumentException> { RunSetup("1-1", turnTicks = -1) }
     }
 
