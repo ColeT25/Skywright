@@ -86,8 +86,8 @@ fun observe(
     fields["walls"] =
         core.world.walls.filter { it.x < GameCore.WIDTH && it.x + GameCore.WALL_WIDTH > 0f }.map { wall ->
             val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to GameCore.WALL_WIDTH)
-            val gap = wall.gapCenter
-            if (gap == null) {
+            val opening = wall.opening
+            if (opening == null) {
                 entry["band"] =
                     linkedMapOf("top" to wall.weakCenter - wall.weakHalfHeight, "bottom" to wall.weakCenter + wall.weakHalfHeight)
                 if (wall.driftAmplitude != 0f) {
@@ -95,8 +95,7 @@ fun observe(
                     entry["bandVy"] = wall.driftAmplitude * GameCore.DRIFT_RATE * cos(wall.driftPhase)
                 }
             } else {
-                val half = core.gapHeight(wall) / 2f
-                entry["opening"] = linkedMapOf("top" to gap - half, "bottom" to gap + half)
+                entry["opening"] = linkedMapOf("top" to opening.top, "bottom" to opening.bottom)
             }
             entry
         }

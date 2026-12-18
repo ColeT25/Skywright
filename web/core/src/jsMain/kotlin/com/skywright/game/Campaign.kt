@@ -160,11 +160,11 @@ object Campaign {
                     210f,
                     listOf(
                         LevelWall(320f, 350f),
-                        LevelWall(740f, 350f, drift = 30f),
-                        LevelWall(1160f, 320f, drift = 30f),
-                        LevelWall(1580f, 380f, drift = 35f),
-                        LevelWall(2000f, 340f, drift = 35f),
-                        LevelWall(2420f, 360f, drift = 40f),
+                        LevelWall(740f, 350f, movement = WallMovement.DriftUntilCut(30f)),
+                        LevelWall(1160f, 320f, movement = WallMovement.DriftUntilCut(30f)),
+                        LevelWall(1580f, 380f, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(2000f, 340f, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(2420f, 360f, movement = WallMovement.DriftUntilCut(40f)),
                     ),
                 ),
                 Plan(
@@ -172,13 +172,13 @@ object Campaign {
                     135f,
                     200f,
                     listOf(
-                        LevelWall(320f, 350f, drift = 30f),
-                        LevelWall(740f, 300f, drift = 45f),
-                        LevelWall(1160f, 400f, drift = 45f),
-                        LevelWall(1580f, 330f, drift = 50f),
-                        LevelWall(2000f, 390f, drift = 50f),
-                        LevelWall(2420f, 320f, drift = 55f),
-                        LevelWall(2840f, 360f, drift = 55f),
+                        LevelWall(320f, 350f, movement = WallMovement.DriftUntilCut(30f)),
+                        LevelWall(740f, 300f, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(1160f, 400f, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(1580f, 330f, movement = WallMovement.DriftUntilCut(50f)),
+                        LevelWall(2000f, 390f, movement = WallMovement.DriftUntilCut(50f)),
+                        LevelWall(2420f, 320f, movement = WallMovement.DriftUntilCut(55f)),
+                        LevelWall(2840f, 360f, movement = WallMovement.DriftUntilCut(55f)),
                     ),
                 ),
                 Plan(
@@ -186,13 +186,13 @@ object Campaign {
                     140f,
                     196f,
                     listOf(
-                        LevelWall(320f, 350f, drift = 35f),
-                        LevelWall(940f, 300f, wind = -1, drift = 35f),
-                        LevelWall(1380f, 380f, drift = 45f),
-                        LevelWall(2000f, 420f, wind = 1, drift = 40f),
-                        LevelWall(2440f, 330f, drift = 50f),
-                        LevelWall(3060f, 310f, wind = -1, drift = 45f),
-                        LevelWall(3500f, 360f, drift = 50f),
+                        LevelWall(320f, 350f, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(940f, 300f, wind = -1, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(1380f, 380f, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(2000f, 420f, wind = 1, movement = WallMovement.DriftUntilCut(40f)),
+                        LevelWall(2440f, 330f, movement = WallMovement.DriftUntilCut(50f)),
+                        LevelWall(3060f, 310f, wind = -1, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(3500f, 360f, movement = WallMovement.DriftUntilCut(50f)),
                     ),
                 ),
                 Plan(
@@ -200,14 +200,14 @@ object Campaign {
                     150f,
                     190f,
                     listOf(
-                        LevelWall(320f, 360f, drift = 40f),
-                        LevelWall(740f, 300f, drift = 50f),
-                        LevelWall(1360f, 420f, wind = 1, drift = 45f),
-                        LevelWall(1800f, 330f, drift = 55f),
-                        LevelWall(2420f, 290f, wind = -1, drift = 45f),
-                        LevelWall(2860f, 380f, drift = 55f),
-                        LevelWall(3480f, 430f, wind = 1, drift = 40f),
-                        LevelWall(3920f, 350f, drift = 60f),
+                        LevelWall(320f, 360f, movement = WallMovement.DriftUntilCut(40f)),
+                        LevelWall(740f, 300f, movement = WallMovement.DriftUntilCut(50f)),
+                        LevelWall(1360f, 420f, wind = 1, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(1800f, 330f, movement = WallMovement.DriftUntilCut(55f)),
+                        LevelWall(2420f, 290f, wind = -1, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(2860f, 380f, movement = WallMovement.DriftUntilCut(55f)),
+                        LevelWall(3480f, 430f, wind = 1, movement = WallMovement.DriftUntilCut(40f)),
+                        LevelWall(3920f, 350f, movement = WallMovement.DriftUntilCut(60f)),
                     ),
                 ),
                 Plan(
@@ -215,9 +215,9 @@ object Campaign {
                     140f,
                     200f,
                     listOf(
-                        LevelWall(320f, 350f, drift = 35f),
-                        LevelWall(740f, 320f, drift = 45f),
-                        LevelWall(1160f, 370f, drift = 50f),
+                        LevelWall(320f, 350f, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(740f, 320f, movement = WallMovement.DriftUntilCut(45f)),
+                        LevelWall(1160f, 370f, movement = WallMovement.DriftUntilCut(50f)),
                     ),
                     EnrageableBoss.NIGHT_RAVEN,
                 ),
@@ -226,8 +226,28 @@ object Campaign {
 
     val levels: List<FlightLevel> = chapters.flatMap { it.levels }
 
+    // The browser playtest shortcut and CLI can launch this without adding it to campaign progression.
+    private val worldFourPreview =
+        FlightLevel(
+            chapter = 4,
+            number = 1,
+            title = "Moving Openings Preview",
+            speed = 120f,
+            openingHeight = 220f,
+            walls =
+                listOf(
+                    LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(22f)),
+                    LevelWall(740f, 350f),
+                    LevelWall(1380f, 315f, wind = -1),
+                    LevelWall(2020f, 385f, wind = 1, movement = WallMovement.DriftThroughCut(34f)),
+                ),
+        )
+
     /** Finds a level by its "chapter-number" code, such as "2-5". */
     fun level(code: String): FlightLevel? = levels.firstOrNull { it.code == code }
+
+    /** Finds an authored flight, including the standalone preview. */
+    fun flight(code: String): FlightLevel? = level(code) ?: worldFourPreview.takeIf { it.code == code }
 
     private class Plan(
         val title: String,

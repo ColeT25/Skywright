@@ -1,14 +1,31 @@
 package com.skywright.game
 
-/**
- * One authored wall. [wind] places a draft before it (-1 up, 1 down) and
- * [drift] makes its target band sway up and down by that many pixels.
- */
+internal sealed interface WallMovement {
+    data object Stationary : WallMovement
+
+    data class DriftUntilCut(
+        val amplitude: Float,
+    ) : WallMovement {
+        init {
+            require(amplitude.isFinite() && amplitude > 0f)
+        }
+    }
+
+    data class DriftThroughCut(
+        val amplitude: Float,
+    ) : WallMovement {
+        init {
+            require(amplitude.isFinite() && amplitude > 0f)
+        }
+    }
+}
+
+/** One authored wall. [wind] places a draft before it (-1 up, 1 down). */
 internal data class LevelWall(
     val x: Float,
     val center: Float,
     val wind: Int = 0,
-    val drift: Float = 0f,
+    val movement: WallMovement = WallMovement.Stationary,
 )
 
 class FlightLevel internal constructor(
@@ -24,7 +41,7 @@ class FlightLevel internal constructor(
     val code: String get() = "$chapter-$number"
     val wallCount: Int get() = walls.size
     val index: Int get() = Campaign.levels.indexOf(this)
-    val next: FlightLevel? get() = Campaign.levels.getOrNull(index + 1)
+    val next: FlightLevel? get() = index.takeIf { it >= 0 }?.let { Campaign.levels.getOrNull(it + 1) }
 
     override fun toString(): String = "$code $title"
 }

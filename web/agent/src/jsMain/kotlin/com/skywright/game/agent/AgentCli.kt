@@ -312,8 +312,9 @@ private fun help(): String =
       can move into or out of its path while it flies, so aim for where the
       target will be.
 
-      Some bands drift up and down. Drafts push the moth up or down while it is
-      inside them. Boss levels end with a bird after the last wall. Hit it with
+      Some bands drift up and down. In preview flight 4-1, some openings keep
+      drifting after the cut. Drafts push the moth while it is inside them.
+      Boss levels end with a bird after the last wall. Hit it with
       bursts (glide and release at its height) when no closed wall is on screen
       and it isn't diving.
         dive warning  a lane flashes at your height; leave it before the dive.
@@ -329,7 +330,7 @@ private fun help(): String =
 
     COMMANDS
       new <flight> [--free] [--turn-ms N] [--seed N]
-                      Start a flight: a level from 1-1 to 3-5, endless, or rush.
+                      Start 1-1 to 3-5, the 4-1 preview, endless, or rush.
       new endless --sunrise N
                       Start at N percent of the way to dawn (0–100).
       new endless --boss ${BossKind.entries.joinToString("|") { it.id }} [--enraged]

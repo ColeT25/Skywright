@@ -196,7 +196,7 @@ private class BrowserGame(
             displayedPhase = null
             syncInterface()
         }
-        val level = params.get("level")?.let(Campaign::level)
+        val level = params.get("level")?.let(Campaign::flight)
         when {
             level != null -> startLevel(level)
             params.has("rush") -> startRush()
@@ -520,6 +520,7 @@ private class BrowserGame(
         if (GameEvent.WIN !in events) return
         when (mode) {
             is GameMode.Level -> {
+                if (mode.level.index < 0) return
                 val next = mode.level.next
                 if (next == null && !rushUnlocked) {
                     rushUnlocked = true
@@ -616,7 +617,7 @@ private class BrowserGame(
     private fun showFlightResults(phase: GamePhase) {
         val won = phase == GamePhase.WON
         val level = currentLevel
-        val campaignDone = won && level?.next == null
+        val campaignDone = won && level != null && level.index >= 0 && level.next == null
         eyebrow.textContent = if (won) "Flight complete" else "Run ended"
         heading.textContent =
             when {

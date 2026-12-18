@@ -25,6 +25,11 @@ enum class GameEvent {
     BOSS_PULSE,
 }
 
+data class WallOpening(
+    val top: Float,
+    val bottom: Float,
+)
+
 /**
  * A paper wall. Clients read walls; only the core moves, opens and scores them,
  * so the changing properties can be set only from inside the core.
@@ -40,13 +45,22 @@ class Wall internal constructor(
     val weakHalfHeight: Float = 80f,
     val openingHeight: Float = 164f,
     missAge: Float = 0f,
-    val driftAmplitude: Float = 0f,
+    private val movement: WallMovement = WallMovement.Stationary,
     driftPhase: Float = 0f,
 ) {
     var x = x
         internal set
-    var gapCenter = gapCenter
-        internal set
+    private var cutCenter = gapCenter
+
+    /** The current center of the doorway, if cut. */
+    val gapCenter: Float? get() = cutCenter?.let { if (movement is WallMovement.DriftThroughCut) weakCenter else it }
+
+    val opening: WallOpening?
+        get() =
+            gapCenter?.let { center ->
+                val half = openingHeight / 2f
+                WallOpening(center - half, center + half)
+            }
     var pulsePending = pulsePending
         internal set
     var scored = scored
@@ -57,6 +71,28 @@ class Wall internal constructor(
         internal set
     var driftPhase = driftPhase
         internal set
+
+    val driftAmplitude: Float =
+        when (movement) {
+            WallMovement.Stationary -> 0f
+            is WallMovement.DriftUntilCut -> movement.amplitude
+            is WallMovement.DriftThroughCut -> movement.amplitude
+        }
+
+    internal fun advance(
+        scroll: Float,
+        dt: Float,
+    ) {
+        x -= scroll
+        if (cutCenter != null) openAge += dt
+        if (cutCenter == null || movement is WallMovement.DriftThroughCut) driftPhase += GameCore.DRIFT_RATE * dt
+        missAge = max(0f, missAge - dt)
+    }
+
+    internal fun cut(center: Float) {
+        cutCenter = center
+        openAge = 0f
+    }
 
     /** The center of the target band, which sways when the wall drifts. */
     val weakCenter: Float get() = weakCenterIn(0f)
@@ -333,11 +369,7 @@ class GameCore internal constructor(
         world.moth.y += (world.moth.vy + wind * GUST_DRIFT) * dt
 
         world.distanceTravelled += scroll
-        world.wallList.forEach { wall ->
-            wall.x -= scroll
-            if (wall.gapCenter != null) wall.openAge += dt else wall.driftPhase += DRIFT_RATE * dt
-            wall.missAge = max(0f, wall.missAge - dt)
-        }
+        world.wallList.forEach { it.advance(scroll, dt) }
         world.gustList.forEach {
             it.x -= scroll
             if (it.dispersing) it.strength = max(0f, it.strength - dt / GUST_DISPERSE_SECONDS)
@@ -375,8 +407,7 @@ class GameCore internal constructor(
                 if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
                     val center = wall.weakCenter
                     if (abs(pulse.y - center) <= wall.weakHalfHeight) {
-                        wall.gapCenter = center
-                        wall.openAge = 0f
+                        wall.cut(center)
                         burst(wall.x, center)
                         world.events += GameEvent.OPEN
                     } else {
@@ -427,18 +458,15 @@ class GameCore internal constructor(
         rules.afterStep(world, dt)
     }
 
-    fun gapHeight(wall: Wall): Float = wall.openingHeight
-
     private fun hitsWall(wall: Wall): Boolean {
         val left = wall.x
         val right = wall.x + WALL_WIDTH
-        val gap = wall.gapCenter
-        return if (gap == null) {
+        val opening = wall.opening
+        return if (opening == null) {
             circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, BOTTOM)
         } else {
-            val half = gapHeight(wall) / 2f
-            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, gap - half) ||
-                circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, gap + half, right, BOTTOM)
+            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, opening.top) ||
+                circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, opening.bottom, right, BOTTOM)
         }
     }
 

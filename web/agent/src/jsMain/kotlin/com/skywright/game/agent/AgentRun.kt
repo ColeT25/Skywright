@@ -33,7 +33,7 @@ internal object FlightNames {
         when (name) {
             ENDLESS -> GameMode.Endless()
             RUSH -> GameMode.BossRush
-            else -> Campaign.level(name)?.let(GameMode::Level)
+            else -> Campaign.flight(name)?.let(GameMode::Level)
         }
 }
 
@@ -55,7 +55,9 @@ data class RunSetup(
         turnTicks: Int = DEFAULT_TURN_TICKS,
     ) : this(
         FlightNames.mode(flight)
-            ?: throw IllegalArgumentException("Unknown flight \"$flight\". Use a level code from 1-1 to 3-5, \"endless\", or \"rush\"."),
+            ?: throw IllegalArgumentException(
+                "Unknown flight \"$flight\". Use a level code (1-1 to 3-5 or preview 4-1), \"endless\", or \"rush\".",
+            ),
         seed,
         turnTicks,
     )

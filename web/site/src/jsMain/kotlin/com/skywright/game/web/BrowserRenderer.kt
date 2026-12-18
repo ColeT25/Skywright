@@ -79,7 +79,7 @@ internal class BrowserRenderer(
         ctx.rect(0.0, layout.top.toDouble(), GameCore.WIDTH.toDouble(), (layout.bottom - layout.top).toDouble())
         ctx.clip()
         core.world.gusts.forEach { drawWindGust(it, ambient) }
-        core.world.walls.forEach { drawWall(core, it, ambient) }
+        core.world.walls.forEach { drawWall(it, ambient) }
         core.world.boss?.let { drawBoss(it, ambient) }
         drawGuideAndPulses(core, ambient)
         core.world.sparks.forEach { spark ->
@@ -221,14 +221,13 @@ internal class BrowserRenderer(
     }
 
     private fun drawWall(
-        core: GameCore,
         wall: Wall,
         ambient: Float,
     ) {
         val x = wall.x
         if (x < -GameCore.WALL_WIDTH || x > 380f) return
-        val gap = wall.gapCenter
-        if (gap == null) {
+        val opening = wall.opening
+        if (opening == null) {
             drawPaperPanel(x, GameCore.TOP, GameCore.BOTTOM, false, false)
             val weakTop = wall.weakCenter - wall.weakHalfHeight
             val weakBottom = wall.weakCenter + wall.weakHalfHeight
@@ -243,9 +242,8 @@ internal class BrowserRenderer(
             fill(dark)
             circle(x + GameCore.WALL_WIDTH / 2f, wall.weakCenter, 2.5f)
         } else {
-            val half = core.gapHeight(wall) / 2f
-            val upper = gap - half
-            val lower = gap + half
+            val upper = opening.top
+            val lower = opening.bottom
             drawPaperPanel(x, GameCore.TOP, upper, true, false)
             drawPaperPanel(x, lower, GameCore.BOTTOM, false, true)
             // Curl lines grow away from the doorway without changing its hitbox.
