@@ -96,6 +96,27 @@ class World internal constructor(
         boss = BossFight(kind, events::add)
     }
 
+    /** Adds a wall from a level or boss gauntlet, with its optional preceding draft. */
+    internal fun addAuthoredWall(
+        wall: LevelWall,
+        openingHeight: Float,
+    ) {
+        val id = nextWallId++
+        wallList +=
+            Wall(
+                id,
+                wall.x,
+                baseCenter = wall.center,
+                weakHalfHeight = openingHeight / 2f - 2f,
+                openingHeight = openingHeight,
+                movement = wall.movement,
+            )
+        if (wall.wind != 0) {
+            val x = wall.x - GameCore.GUST_RECOVERY_DISTANCE - GameCore.GUST_WIDTH
+            gustList += WindGust(x, GameCore.GUST_WIDTH, wall.wind, id)
+        }
+    }
+
     /** Test setup: replaces the walls in the sky with [replacements]. */
     internal fun replaceWalls(vararg replacements: Wall) {
         wallList.clear()

@@ -8,7 +8,6 @@ import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import com.skywright.game.OpeningBoss
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -92,10 +91,11 @@ fun observe(
                     linkedMapOf("top" to wall.weakCenter - wall.weakHalfHeight, "bottom" to wall.weakCenter + wall.weakHalfHeight)
                 if (wall.driftAmplitude != 0f) {
                     entry["drift"] = wall.driftAmplitude
-                    entry["bandVy"] = wall.driftAmplitude * GameCore.DRIFT_RATE * cos(wall.driftPhase)
+                    entry["bandVy"] = wall.driftVelocity
                 }
             } else {
                 entry["opening"] = linkedMapOf("top" to opening.top, "bottom" to opening.bottom)
+                wall.openingVelocity?.let { entry["openingVy"] = it }
             }
             entry
         }
@@ -175,6 +175,10 @@ private fun describeBoss(
                     BossState.TELEGRAPH -> "dive warning"
                     BossState.SWOOP -> "diving"
                     BossState.CHARGE -> "charging"
+                    BossState.ENRAGE -> if (boss.inIntermission) "retreat warning" else "enrage"
+                    BossState.RETREAT -> "retreating"
+                    BossState.GAUNTLET -> "gauntlet"
+                    BossState.RECOVER -> "recovering"
                     else -> boss.state.name.lowercase()
                 },
         )

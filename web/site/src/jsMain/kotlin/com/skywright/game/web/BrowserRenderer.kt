@@ -194,11 +194,18 @@ internal class BrowserRenderer(
         fill(color, (22 * fade).toInt())
         roundRect(gust.x, top, gust.x + gust.width, bottom, 28f)
         stroke(color, (105 * fade).toInt(), 1.5f)
-        line(gust.x + 4f, top + 22f, gust.x + 4f, bottom - 22f)
         line(gust.x + gust.width - 4f, top + 22f, gust.x + gust.width - 4f, bottom - 22f)
+        // The dark outline keeps the entry edge visible even against the bright horizon.
+        stroke(dark, (220 * fade).toInt(), 5f)
+        line(gust.x, top + 22f, gust.x, bottom - 22f)
+        stroke(color, (250 * fade).toInt(), 2.5f)
+        line(gust.x, top + 22f, gust.x, bottom - 22f)
+        val labelX = (gust.x + gust.width / 2f).coerceIn(49f, GameCore.WIDTH - 49f)
+        fill(dark, (235 * fade).toInt())
+        roundRect(labelX - 44f, top + 2f, labelX + 44f, top + 21f, 5f)
         label(
             if (gust.direction < 0) "UPDRAFT" else "DOWNDRAFT",
-            gust.x + gust.width / 2f,
+            labelX,
             top + 16f,
             10f,
             color,
@@ -257,6 +264,15 @@ internal class BrowserRenderer(
             fill(cyan, (125 + 45 * sin(ambient * 5f)).toInt().coerceIn(60, 200))
             circle(x + GameCore.WALL_WIDTH / 2f, upper, 3f)
             circle(x + GameCore.WALL_WIDTH / 2f, lower, 3f)
+            wall.openingVelocity?.let { velocity ->
+                val direction = if (velocity < 0f) -1f else 1f
+                val edge = if (direction < 0f) upper else lower
+                val centerX = x + GameCore.WALL_WIDTH / 2f
+                val tip = edge + direction * 18f
+                stroke(cyan, 245, 3f)
+                line(centerX - 7f, tip - direction * 7f, centerX, tip)
+                line(centerX + 7f, tip - direction * 7f, centerX, tip)
+            }
         }
     }
 
@@ -334,6 +350,7 @@ internal class BrowserRenderer(
         ambient: Float,
     ) {
         boss.shots.forEach { drawBossShot(it, ambient) }
+        if (boss.state == BossState.GAUNTLET || boss.state == BossState.RECOVER) return
         if (boss.x > GameCore.WIDTH + 60f * boss.kind.scale) return
         val telegraphing = boss.state == BossState.TELEGRAPH
         val beat = 0.5f + 0.5f * sin(ambient * 18f)
@@ -359,6 +376,7 @@ internal class BrowserRenderer(
                 CalmBoss.GREY_OWL -> rgb(168, 166, 186) to rgb(118, 118, 146)
                 EnrageableBoss.KESTREL -> rgb(214, 132, 86) to rgb(150, 86, 62)
                 EnrageableBoss.NIGHT_RAVEN -> rgb(48, 42, 78) to rgb(30, 27, 54)
+                EnrageableBoss.STORM_CROW -> rgb(46, 70, 90) to rgb(26, 44, 61)
             }
         val diving = boss.state == BossState.SWOOP
         val lift =
@@ -371,7 +389,8 @@ internal class BrowserRenderer(
         val furious = boss.enraged || roaring
         ctx.save()
         ctx.translate(boss.x.toDouble(), boss.y.toDouble())
-        ctx.scale(boss.kind.scale.toDouble(), boss.kind.scale.toDouble())
+        val facing = if (boss.state == BossState.RETREAT) -1 else 1
+        ctx.scale(boss.kind.scale.toDouble() * facing, boss.kind.scale.toDouble())
         if (boss.defeated) ctx.rotate(boss.spin.toDouble())
         when {
             boss.hitFlash > 0f -> fill(cream, 150)
@@ -400,6 +419,10 @@ internal class BrowserRenderer(
             EnrageableBoss.NIGHT_RAVEN -> {
                 stroke(cream, 120, 1.5f)
                 oval(-22f, -12f, 18f, 12f)
+            }
+            EnrageableBoss.STORM_CROW -> {
+                fill(cyan, 155)
+                poly(-28f, -9f, -20f, -13f, -11f, -10f, -22f, -8f)
             }
         }
         fill(gold)
@@ -610,6 +633,22 @@ internal class BrowserRenderer(
                 )
                 circle(x, 36f, 5.5f)
             }
+        }
+        val intermissionCue =
+            if (boss?.inIntermission == true) {
+                when (boss.state) {
+                    BossState.ENRAGE, BossState.RETREAT -> "STORM CROW RETREATS"
+                    BossState.GAUNTLET -> "CLEAR THE WALLS"
+                    BossState.RECOVER -> "STORM CROW IS RETURNING"
+                    else -> null
+                }
+            } else {
+                null
+            }
+        if (intermissionCue != null) {
+            fill(dark, 235)
+            roundRect(78f, 87f, 282f, 111f, 5f)
+            label(intermissionCue, 180f, 104f, 12f, cream, bodyFace)
         }
         fill(cream, 45)
         roundRect(108f, 47f, 272f, 52f, 3f)

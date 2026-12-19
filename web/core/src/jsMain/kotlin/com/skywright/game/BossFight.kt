@@ -90,6 +90,7 @@ enum class EnrageableBoss(
     override val rank: Int,
     val enrageAt: Int,
     override val tuning: BossTuning,
+    internal val gauntlet: List<LevelWall> = emptyList(),
 ) : BossKind {
     KESTREL(
         id = "kestrel",
@@ -130,6 +131,33 @@ enum class EnrageableBoss(
             raisesWind = true,
         ),
     ),
+    STORM_CROW(
+        id = "crow",
+        rank = 3,
+        enrageAt = 4,
+        BossTuning(
+            "Storm Crow",
+            7,
+            1.15f,
+            2.1f,
+            0.8f,
+            640f,
+            2,
+            105f,
+            listOf(
+                listOf(BossMove.SWOOP),
+                listOf(BossMove.BLAST),
+                listOf(BossMove.VOLLEY),
+            ),
+            hitTightness = 0.8f,
+        ),
+        gauntlet =
+            listOf(
+                LevelWall(320f, 350f),
+                LevelWall(650f, 340f, movement = WallMovement.DriftThroughCut(20f)),
+                LevelWall(980f, 365f, movement = WallMovement.DriftThroughCut(22f)),
+            ),
+    ),
     ;
 
     companion object {
@@ -138,7 +166,19 @@ enum class EnrageableBoss(
     }
 }
 
-enum class BossState { ENTER, HOVER, TELEGRAPH, SWOOP, RETURN, CHARGE, ENRAGE, DEFEATED }
+enum class BossState {
+    ENTER,
+    HOVER,
+    TELEGRAPH,
+    SWOOP,
+    RETURN,
+    CHARGE,
+    ENRAGE,
+    DEFEATED,
+    RETREAT,
+    GAUNTLET,
+    RECOVER,
+}
 
 /**
  * An air blast fired from a boss's beak. A lone blast flies in a straight line
@@ -212,6 +252,9 @@ class BossFight internal constructor(
         const val VOLLEY_GAP = 150f
         const val ENRAGED_VOLLEY_GAP = 126f
         const val ENRAGE_SECONDS = 1.2f
+        internal const val GAUNTLET_MAX_BASE_SPEED = 135f
+        internal const val GAUNTLET_OPENING_HEIGHT = 232f
+        internal const val GAUNTLET_RECOVERY_SECONDS = 1f
         const val ENRAGED_TEMPO = 1.3f
         const val MIN_WARNING = 0.6f
         const val HEARTBEAT_SECONDS = 0.7f
@@ -226,6 +269,18 @@ class BossFight internal constructor(
 
     /** The health at which this bird becomes enraged, or null if it never does. */
     private val enrageAt = (kind as? EnrageableBoss)?.enrageAt
+    internal val gauntlet = (kind as? EnrageableBoss)?.gauntlet.orEmpty()
+
+    /** The retreat warning, wall run and recovery all use the moth's clock. */
+    val inIntermission: Boolean
+        get() =
+            state == BossState.RETREAT || state == BossState.GAUNTLET || state == BossState.RECOVER ||
+                (state == BossState.ENRAGE && gauntlet.isNotEmpty())
+
+    internal fun finishGauntlet() {
+        check(state == BossState.GAUNTLET)
+        enter(BossState.RECOVER)
+    }
 
     val radius: Float = BASE_RADIUS * kind.scale
     val hitRadius: Float = BASE_HIT_RADIUS * kind.scale * tuning.hitTightness
@@ -297,7 +352,7 @@ class BossFight internal constructor(
     val chargeProgress: Float get() = if (state == BossState.CHARGE) (stateTime / chargeSeconds).coerceIn(0f, 1f) else 0f
 
     fun hittable(): Boolean =
-        state != BossState.SWOOP && state != BossState.DEFEATED && state != BossState.ENRAGE &&
+        state != BossState.SWOOP && !defeated && state != BossState.ENRAGE && !inIntermission &&
             x <= GameCore.WIDTH - 12f
 
     fun aligned(pulseY: Float): Boolean = abs(pulseY - y) <= hitRadius
@@ -319,6 +374,7 @@ class BossFight internal constructor(
                 enraged = true
                 charging = null
                 queued.clear()
+                if (gauntlet.isNotEmpty()) shotList.clear()
                 enter(BossState.ENRAGE)
                 emit(GameEvent.BOSS_ENRAGE)
             }
@@ -382,12 +438,12 @@ class BossFight internal constructor(
         this.draft = draft
         hitFlash = (hitFlash - dt).coerceAtLeast(0f)
         fury =
-            if (enraged && !defeated) {
+            if (enraged && !defeated && !inIntermission) {
                 min(1f, fury + dt / ENRAGE_SECONDS)
             } else {
                 max(0f, fury - dt)
             }
-        if (enraged && !defeated && state != BossState.ENRAGE) {
+        if (enraged && !defeated && state != BossState.ENRAGE && !inIntermission) {
             heartbeat -= dt
             if (heartbeat <= 0f) {
                 heartbeat = HEARTBEAT_SECONDS
@@ -395,7 +451,7 @@ class BossFight internal constructor(
             }
         }
         // The roar and the fall play out in real time; everything else follows the bird's tempo.
-        val step = if (state == BossState.ENRAGE || defeated) dt else dt * tempo
+        val step = if (state == BossState.ENRAGE || defeated || inIntermission) dt else dt * tempo
         stateTime += step
         bobPhase += step * 1.7f
         shotList.forEach { it.advance(step) }
@@ -439,7 +495,18 @@ class BossFight internal constructor(
             }
             BossState.ENRAGE -> {
                 ease(HOME_Y, step, 3f)
-                if (stateTime >= ENRAGE_SECONDS) enter(BossState.HOVER)
+                if (stateTime >= ENRAGE_SECONDS) {
+                    enter(if (gauntlet.isEmpty()) BossState.HOVER else BossState.RETREAT)
+                }
+            }
+            BossState.RETREAT -> {
+                x = (x + ENTER_SPEED * step).coerceAtMost(OFFSCREEN_X)
+                ease(HOME_Y - 85f, step, 3f)
+                if (x >= OFFSCREEN_X) enter(BossState.GAUNTLET)
+            }
+            BossState.GAUNTLET -> Unit
+            BossState.RECOVER -> {
+                if (stateTime >= GAUNTLET_RECOVERY_SECONDS) enter(BossState.ENTER)
             }
             BossState.DEFEATED -> {
                 fallSpeed += 620f * step

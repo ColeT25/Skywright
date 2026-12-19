@@ -191,6 +191,11 @@ class GoldenFlightTest {
                         "a12ae45d",
                         "72acbec8@5003:WON",
                     ),
+                "level 4-1" to listOf("ccd811f6", "d9ceab9c@894:WON"),
+                "level 4-2" to listOf("bafc3c1a", "95251877", "aaf2bb87@1310:WON"),
+                "level 4-3" to listOf("fb9acec1", "c8d9e7ca", "3031de5f@1490:WON"),
+                "level 4-4" to listOf("a91f4a6a", "7bd44d40", "775ffb3e@1569:WON"),
+                "level 4-5" to listOf("72b261e7", "bc2bc61a", "9e287ab0", "86b885eb@1881:WON"),
                 "endless" to
                     listOf(
                         "f7166995",
@@ -245,7 +250,19 @@ class GoldenFlightTest {
                 "endless owl" to listOf("06ab303a", "aad231c9", "c0798139", "df272e8e", "4a3dc391", "4a3dc391@3000:PLAYING"),
                 "endless enraged kestrel" to listOf("15736dc9", "669a4911", "bd7cc84d", "7d3dcddc", "85e0a1aa", "85e0a1aa@3000:PLAYING"),
                 "endless enraged raven" to listOf("22c5be66", "0039db14", "3579a6e1", "ca07fca9@2057:OVER"),
-                "boss rush" to listOf("37c2defa", "98ecadaf", "c539a7f0", "87e98189", "c7f3d92a", "9a56fd75", "84fcea11@3781:WON"),
+                "boss rush" to
+                    listOf(
+                        "37c2defa",
+                        "98ecadaf",
+                        "c539a7f0",
+                        "87e98189",
+                        "c7f3d92a",
+                        "9a56fd75",
+                        "f8b92eb1",
+                        "6acb999b",
+                        "6d449066",
+                        "4a24e06f@5472:WON",
+                    ),
                 "practice open sky" to listOf("61b6f4b0", "13693e9c", "13693e9c@1200:PLAYING"),
                 "practice aim" to listOf("9724f6f2", "fbedc707", "fbedc707@1200:PLAYING"),
                 "practice clear" to listOf("20f14f25", "eae447b9", "eae447b9@1200:PLAYING"),

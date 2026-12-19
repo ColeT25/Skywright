@@ -6,7 +6,7 @@ class Chapter internal constructor(
     val levels: List<FlightLevel>,
 )
 
-/** Three chapters of authored levels, each ending in a boss bird. */
+/** Four chapters of authored levels, each ending in a boss bird. */
 object Campaign {
     val chapters: List<Chapter> =
         listOf(
@@ -222,32 +222,76 @@ object Campaign {
                     EnrageableBoss.NIGHT_RAVEN,
                 ),
             ),
+            chapter(
+                4,
+                "Stormfront",
+                Plan(
+                    "After the Cut",
+                    120f,
+                    232f,
+                    listOf(
+                        LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(18f)),
+                        LevelWall(820f, 350f),
+                        LevelWall(1320f, 350f, movement = WallMovement.DriftUntilCut(28f)),
+                        LevelWall(1820f, 365f, movement = WallMovement.DriftThroughCut(22f)),
+                    ),
+                ),
+                Plan(
+                    "Wind Signs",
+                    125f,
+                    228f,
+                    listOf(
+                        LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(22f)),
+                        LevelWall(1040f, 315f, wind = -1),
+                        LevelWall(1760f, 385f, wind = 1),
+                        LevelWall(2260f, 350f, movement = WallMovement.DriftThroughCut(26f)),
+                        LevelWall(2760f, 360f),
+                    ),
+                ),
+                Plan(
+                    "Rising Paper",
+                    130f,
+                    222f,
+                    listOf(
+                        LevelWall(320f, 355f),
+                        LevelWall(1040f, 320f, wind = -1, movement = WallMovement.DriftThroughCut(26f)),
+                        LevelWall(1540f, 360f, movement = WallMovement.DriftUntilCut(32f)),
+                        LevelWall(2260f, 380f, wind = 1, movement = WallMovement.DriftThroughCut(28f)),
+                        LevelWall(2760f, 350f),
+                        LevelWall(3260f, 330f, movement = WallMovement.DriftThroughCut(30f)),
+                    ),
+                ),
+                Plan(
+                    "Storm Passage",
+                    138f,
+                    216f,
+                    listOf(
+                        LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(28f)),
+                        LevelWall(800f, 380f),
+                        LevelWall(1500f, 400f, wind = 1, movement = WallMovement.DriftThroughCut(32f)),
+                        LevelWall(1980f, 320f, movement = WallMovement.DriftUntilCut(35f)),
+                        LevelWall(2680f, 300f, wind = -1, movement = WallMovement.DriftThroughCut(32f)),
+                        LevelWall(3160f, 390f, movement = WallMovement.DriftThroughCut(32f)),
+                        LevelWall(3640f, 350f),
+                    ),
+                ),
+                Plan(
+                    "Storm Crow",
+                    135f,
+                    224f,
+                    listOf(
+                        LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(22f)),
+                        LevelWall(800f, 355f),
+                    ),
+                    EnrageableBoss.STORM_CROW,
+                ),
+            ),
         )
 
     val levels: List<FlightLevel> = chapters.flatMap { it.levels }
 
-    // The browser playtest shortcut and CLI can launch this without adding it to campaign progression.
-    private val worldFourPreview =
-        FlightLevel(
-            chapter = 4,
-            number = 1,
-            title = "Moving Openings Preview",
-            speed = 120f,
-            openingHeight = 220f,
-            walls =
-                listOf(
-                    LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(22f)),
-                    LevelWall(740f, 350f),
-                    LevelWall(1380f, 315f, wind = -1),
-                    LevelWall(2020f, 385f, wind = 1, movement = WallMovement.DriftThroughCut(34f)),
-                ),
-        )
-
     /** Finds a level by its "chapter-number" code, such as "2-5". */
     fun level(code: String): FlightLevel? = levels.firstOrNull { it.code == code }
-
-    /** Finds an authored flight, including the standalone preview. */
-    fun flight(code: String): FlightLevel? = level(code) ?: worldFourPreview.takeIf { it.code == code }
 
     private class Plan(
         val title: String,

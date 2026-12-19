@@ -81,11 +81,19 @@ private class BrowserGame(
     private val canVibrate = jsTypeOf(window.navigator.asDynamic().vibrate) == "function"
 
     private var savedBest = readSetting("best")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    private var unlockedLevels = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, Campaign.levels.size) ?: 1
     private var rushUnlocked = readSetting("rush-unlocked") == "true"
+    private var unlockedLevels = loadUnlockedLevels()
 
-    /** The fastest boss rush, in seconds. */
-    private var rushBest = readSetting("rush-best")?.toFloatOrNull()?.takeIf { it > 0f }
+    /** Records are comparable only across runs with the same number of birds. */
+    private val rushBestKey = "rush-best-${BossKind.entries.size}"
+    private var rushBest = readSetting(rushBestKey)?.toFloatOrNull()?.takeIf { it > 0f }
+
+    private fun loadUnlockedLevels(): Int {
+        val saved = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, Campaign.levels.size) ?: 1
+        val raven = checkNotNull(Campaign.level("3-5"))
+        // The previous campaign recorded its final victory by unlocking Rush.
+        return if (rushUnlocked && saved == raven.index + 1) saved + 1 else saved
+    }
 
     /** The `?god` play-testing aid, applied to every game the browser starts. */
     private var godMode = false
@@ -187,7 +195,7 @@ private class BrowserGame(
         })
     }
 
-    /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
+    /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven|crow]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
     private fun applyDevShortcuts() {
         val params = devParams ?: return
         if (params.has("unlock")) {
@@ -196,7 +204,7 @@ private class BrowserGame(
             displayedPhase = null
             syncInterface()
         }
-        val level = params.get("level")?.let(Campaign::flight)
+        val level = params.get("level")?.let(Campaign::level)
         when {
             level != null -> startLevel(level)
             params.has("rush") -> startRush()
@@ -534,7 +542,7 @@ private class BrowserGame(
                 val best = rushBest
                 if (best == null || game.world.flightTime < best) {
                     rushBest = game.world.flightTime
-                    writeSetting("rush-best", game.world.flightTime.toString())
+                    writeSetting(rushBestKey, game.world.flightTime.toString())
                 }
             }
             // Endless flies toward sunrise and never wins.

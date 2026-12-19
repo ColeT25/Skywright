@@ -97,9 +97,16 @@ test("chapters page through the campaign and end in bosses", async ({
   await page.goto("/?unlock");
   await page.getByRole("button", { name: "Levels", exact: true }).click();
   // The picker opens on the furthest unlocked chapter.
-  await expect(page.locator("#chapter-title")).toHaveText("Chapter 3 · Drift");
+  await expect(page.locator("#chapter-title")).toHaveText(
+    "Chapter 4 · Stormfront",
+  );
   await expect(page.locator("#level-options button")).toHaveCount(5);
   await expect(page.locator("#chapter-next")).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "4-5 Storm Crow" }),
+  ).toHaveClass(/boss-level/);
+  await page.getByRole("button", { name: "Previous chapter" }).click();
+  await expect(page.locator("#chapter-title")).toHaveText("Chapter 3 · Drift");
   const raven = page.getByRole("button", { name: "3-5 Night Raven" });
   await expect(raven).toBeEnabled();
   await expect(raven).toHaveClass(/boss-level/);
@@ -172,9 +179,32 @@ test("boss rush appears once unlocked and ends on a crash", async ({
   await page.clock.runFor(4000);
   await expect(page.getByRole("heading", { name: "Sky closed" })).toBeVisible();
   await expect(page.locator("#score-caption")).toHaveText(
-    "of 3 bosses defeated",
+    "of 4 bosses defeated",
   );
   await expect(page.locator("#details")).toHaveText(
-    "Defeat all 3 birds to set a time.",
+    "Defeat all 4 birds to set a time.",
   );
+});
+
+test("returning Night Raven winners can enter Stormfront and retain Rush access", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("skywright.levels-unlocked", "15");
+    localStorage.setItem("skywright.rush-unlocked", "true");
+    localStorage.setItem("skywright.rush-best", "53");
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Boss rush" })).toBeVisible();
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  await expect(page.locator("#chapter-title")).toHaveText(
+    "Chapter 4 · Stormfront",
+  );
+  await expect(
+    page.getByRole("button", { name: "4-1 After the Cut" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "4-2 Wind Signs (locked)" }),
+  ).toBeDisabled();
 });

@@ -1,32 +1,25 @@
-# World 4 moving openings preview
+# World 4 · Stormfront
 
-Launch flight `4-1` from the browser’s localhost shortcut (`?level=4-1`) or the
-packaged CLI (`new 4-1`). This standalone flight gives you four walls to clear.
+Defeat Night Raven to unlock Stormfront. To jump into a flight on localhost,
+use `?level=4-1` through `?level=4-5` in the browser or `new 4-1` through
+`new 4-5` in the packaged CLI.
 
-1. Cut a wide, slow-moving opening in calm air. Watch the edges continue to
-   move as you approach.
-2. Fly through a stationary opening in calm air to see the difference.
-3. Ride an existing updraft, recover in calm air, then clear a stationary gap.
-4. Ride a downdraft, recover, then track a moving gap with a larger swing.
+| Flight | What to practice |
+| --- | --- |
+| 4-1 After the Cut | Start with a wide, slow opening in calm air. Compare it with a stationary opening and one that freezes at the cut. |
+| 4-2 Wind Signs | Read each draft's entry edge and recover in calm air before its wall. |
+| 4-3 Rising Paper | Recover after an updraft or downdraft, then track a moving opening. |
+| 4-4 Storm Passage | Follow larger swings and alternate calm walls with draft approaches. |
+| 4-5 Storm Crow | Clear the approach walls, fight Storm Crow, then fly through the retreat gauntlet. |
 
-Playtest whether the cyan cut edges show enough motion at a glance, whether
-players have time to correct their height after cutting, and whether the last
-draft leaves enough time to line up with the moving opening. The swing and
-spacing are starting values.
+The cyan chevron shows a cut opening's current direction. Drafts have a
+dark-backed entry line and a direction label visible as the lane scrolls in.
+The CLI reports the same opening edges plus their vertical velocity.
 
-## Storm Crow handoff
+Storm Crow starts at seven HP. At four HP the crow roars, cancels its attacks
+and flies away. Clear three wide openings in calm air, then use the one-second
+recovery to prepare for its return. The crow comes back enraged and uses the
+existing swoops, blasts and volleys. Defeating it clears the campaign and
+unlocks the four-bird Boss Rush.
 
-Reuse the same per-wall movement and independent drafts for the intermission.
-At the enrage threshold, telegraph a one-time departure. Let Storm Crow leave
-the screen, clear any shots still in flight, and keep boss attacks paused for
-the gauntlet. Mix stationary and moving gaps and try one or two drafts if the
-route reads clearly. Wait for the last wall to clear, give the moth a short
-recovery beat, then bring Storm Crow back for the regular enraged fight. The
-intermission should read as a phase transition. Test that it triggers once,
-that attacks and walls never overlap during the gauntlet, and that the boss
-returns after the recovery window.
-
-Start playtesting around two more HP than Night Raven and a slightly earlier
-enrage threshold. Split the remaining levels, Storm Crow, and campaign
-progression into separate tickets. The extra mechanic, regular attack
-patterns, and exact boss tuning are open in [issue #20](https://github.com/ColeT25/Skywright/issues/20).
+Swing, spacing and boss tuning are starting values for human playtesting.

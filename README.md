@@ -27,15 +27,15 @@ On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
 
 - `?unlock` unlocks every level for this visit.
 - `?level=2-5` starts chapter 2, level 5 directly.
-- `?boss` starts Endless with the next boss already flying in. `?boss=kestrel` or `?boss=raven` picks the bird.
+- `?boss` starts Endless with the next boss already flying in. `?boss=kestrel`, `?boss=raven`, or `?boss=crow` picks the bird.
 - `?rush` starts a boss rush.
 - `?god` makes the moth unable to crash, so you can watch a boss's full pattern. It combines with the others, as in `?god&boss=raven`.
 - `?enraged` starts the `?boss` bird already enraged, as in `?boss=raven&enraged`.
 
-The World 4 preview is playable at `http://localhost:8000/?level=4-1` or with
-`node web/build/agent/skywright.js new 4-1`. It uses the existing flight controls.
-Watch the cut edges as you approach, since some openings keep drifting.
-See the [World 4 playtest and Storm Crow handoff](docs/WORLD_4_PREVIEW.md).
+Try Stormfront at `http://localhost:8000/?level=4-1` or with
+`node web/build/agent/skywright.js new 4-1`. Follow the cyan chevron on a cut
+edge to see which way the opening is moving. For the chapter layout and
+Storm Crow's retreat, see [World 4](docs/WORLD_4_PREVIEW.md).
 
 On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
 
@@ -65,7 +65,7 @@ The session file records the flight, seed, final tick, and the presses and relea
 
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
 
-- **Levels** has three chapters of five levels: Dusk, Windward, and Drift. Chapter 2 leans on wind, and Chapter 3 adds target bands that drift up and down, so time the release. Clear a level to unlock the next one. Retrying keeps the same layout.
+- **Levels** has four chapters of five levels: Dusk, Windward, Drift, and Stormfront. Windward leans on drafts, Drift adds moving target bands, and Stormfront adds openings that keep drifting after a cut. Clear a level to unlock the next one. Retrying keeps the same layout.
 - Each chapter ends with a **boss bird**. Glide and release to hit it with an air burst whenever it isn't diving.
   - Before a dive, a red lane flashes at the moth's height; fly out of that lane.
   - Before an air blast, a glowing ball gathers at the bird's beak. The blast flies from the beak toward where the moth is when it fires. Hitting a calm bird while it charges cancels the attack.
@@ -73,7 +73,8 @@ Choose **Tutorial** from the start menu or the loss screen to practice flapping,
   - The large **Grey Owl** is slow and easy to hit, but its dive lane is wide. The small **Kestrel** is fast and dives twice. The **Night Raven** dives, fires volleys and blasts, and stirs up drafts.
   - The Night Raven is large but dives even faster than the Kestrel, has a tighter hitbox, and chains its attacks without hovering in between.
   - At low health (the Kestrel's last hit, the Raven's last two), a bird becomes **enraged**. It pauses and roars, the sky turns red and pulses with a heartbeat, the world scrolls faster, and the roar blows away any drafts; an enraged bird raises no new ones. From then on everything the bird does runs 30% faster, though every warning still lasts at least 0.6 seconds, and it fires each blast or volley twice. Hits no longer cancel its charges; a hard ring around the charging ball shows this.
-- **Boss rush** appears on the main menu after you defeat the Night Raven. Fight all three birds in a row on one life; your fastest time is saved.
+  - At four HP, **Storm Crow** roars and retreats. Clear three walls while it is offscreen. After a short recovery, it returns enraged.
+- **Boss rush** appears on the main menu after you defeat Storm Crow. Fight all four birds in a row on one life. Players who already unlocked Rush keep access. Four-bird times have their own record.
 - **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best. Drifting bands start appearing after the first minute. Every two to three minutes of flight, a boss arrives; defeating it adds 5 to your score. The dawn clock pauses during boss fights.
 - A quick tap flaps upward without firing. Gravity pulls you back down.
 - Keep a finger down for about a fifth of a second to unfold the moth's wings and glide. The glide slopes downward and gradually speeds up the passing walls. Releasing eases the walls back to the current pace. A dashed line shows where a burst would go and turns cyan when aligned with a glowing band.
