@@ -29,7 +29,15 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 ### Harder starts
 
 - **Endless from a later point.** `new endless --sunrise 60` starts at 60% of the way to dawn. The first walls use the seeded Endless generator at that difficulty, with faster scroll, narrower openings, and chances for drifting bands and drafts. The next regular boss is scheduled from the chosen start.
-- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, or `raven`, and add `--enraged` to start Kestrel or Raven at their enrage health. `retry` uses the recorded settings.
+- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, `raven`, or `crow`, and add `--enraged` to start Kestrel, Night Raven or Storm Crow in their enraged fight. `retry` uses the recorded settings.
+
+### Stormfront
+
+Flights `4-1` through `4-5` cover the fourth chapter. A live opening reports
+`openingVy` in pixels per second, with negative values rising and positive
+values falling. In Storm Crow's fight, the `retreat warning` precedes
+`retreating`, `gauntlet`, and `recovering`. Cut and fly through the walls
+during the gauntlet. Storm Crow re-enters enraged after recovery.
 
 ### Results that can be compared
 

@@ -39,7 +39,7 @@ internal class TestPilot {
                 it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH
             }
         val boss = game.world.boss
-        if (wall == null && boss != null && !boss.defeated) return fightBoss(game, boss, frame)
+        if (wall == null && boss != null && !boss.defeated && !boss.inIntermission) return fightBoss(game, boss, frame)
         val target = game.world.targetWall()
         if (target != null && readyToFire(game) && !target.pulsePending && shotLandsOn(game, target)) {
             game.beginPress()

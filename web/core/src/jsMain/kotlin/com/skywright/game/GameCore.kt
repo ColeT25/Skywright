@@ -1,6 +1,7 @@
 package com.skywright.game
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -78,6 +79,12 @@ class Wall internal constructor(
             is WallMovement.DriftUntilCut -> movement.amplitude
             is WallMovement.DriftThroughCut -> movement.amplitude
         }
+
+    /** Downward speed of an opening that continues to drift after the cut. */
+    val openingVelocity: Float?
+        get() = if (cutCenter != null && movement is WallMovement.DriftThroughCut) driftVelocity else null
+
+    val driftVelocity: Float get() = driftAmplitude * GameCore.DRIFT_RATE * cos(driftPhase)
 
     internal fun advance(
         scroll: Float,
@@ -265,7 +272,12 @@ class GameCore internal constructor(
     fun campaignWallProgress(): Float = rules.wallProgress(world)
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
-    fun baseWallSpeed(): Float = rules.baseSpeed(world) * (1f + ENRAGED_SCROLL * (world.boss?.fury ?: 0f))
+    fun baseWallSpeed(): Float {
+        val speed = rules.baseSpeed(world)
+        val boss = world.boss
+        if (boss?.inIntermission == true) return min(speed, BossFight.GAUNTLET_MAX_BASE_SPEED)
+        return speed * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
+    }
 
     fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
@@ -376,9 +388,13 @@ class GameCore internal constructor(
         }
 
         world.boss?.let { foe ->
-            if (foe.enraged) world.gustList.forEach { it.dispersing = true }
+            if (foe.enraged && !foe.inIntermission) world.gustList.forEach { it.dispersing = true }
             val draft = wind.compareTo(0f)
+            val wasRetreating = foe.state == BossState.RETREAT
             foe.update(dt, world.moth.y, draft)
+            if (wasRetreating && foe.state == BossState.GAUNTLET) {
+                foe.gauntlet.forEach { world.addAuthoredWall(it, BossFight.GAUNTLET_OPENING_HEIGHT) }
+            }
             if (foe.windRequested) {
                 foe.windRequested = false
                 world.gustList += WindGust(WIDTH + 20f, GUST_WIDTH, if (world.random.nextBoolean()) -1 else 1, world.nextWallId)
@@ -440,13 +456,17 @@ class GameCore internal constructor(
             return
         }
 
+        val gauntlet = world.boss?.takeIf { it.state == BossState.GAUNTLET }
         world.wallList.forEach { wall ->
             if (!wall.scored && wall.x + WALL_WIDTH < BIRD_X - BIRD_RADIUS) {
                 wall.scored = true
-                world.score++
-                world.events += GameEvent.SCORE
+                if (gauntlet == null) {
+                    world.score++
+                    world.events += GameEvent.SCORE
+                }
             }
         }
+        if (gauntlet != null && world.wallList.all { it.scored }) gauntlet.finishGauntlet()
         world.wallList.removeAll { it.x + WALL_WIDTH < -40f }
         world.gustList.removeAll { it.x + it.width < -40f || it.strength <= 0f }
 

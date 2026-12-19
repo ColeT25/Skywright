@@ -64,22 +64,7 @@ internal class LevelRules(
     override fun newState(): ModeState = ModeState.None
 
     override fun setUp(world: World) {
-        level.walls.forEach { wall ->
-            val id = world.nextWallId++
-            world.wallList +=
-                Wall(
-                    id,
-                    wall.x,
-                    baseCenter = wall.center,
-                    weakHalfHeight = level.openingHeight / 2f - 2f,
-                    openingHeight = level.openingHeight,
-                    movement = wall.movement,
-                )
-            if (wall.wind != 0) {
-                world.gustList +=
-                    WindGust(wall.x - GameCore.GUST_RECOVERY_DISTANCE - GameCore.GUST_WIDTH, GameCore.GUST_WIDTH, wall.wind, id)
-            }
-        }
+        level.walls.forEach { world.addAuthoredWall(it, level.openingHeight) }
     }
 
     override fun progress(world: World): Float {
@@ -262,7 +247,7 @@ internal class EndlessRules(
     }
 }
 
-/** Every bird in order on one life, with no walls; won when the last bird falls. */
+/** Every bird in order on one life, with only the walls introduced by the birds. */
 internal data object RushRules : ModeRules() {
     private val World.rush: ModeState.Rush get() = modeState as ModeState.Rush
 
@@ -272,12 +257,15 @@ internal data object RushRules : ModeRules() {
         world.rush.breather = GameCore.RUSH_OPENING
     }
 
-    override fun progress(world: World): Float {
-        val partial = world.boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
-        return (world.bossesDefeated + partial) / BossKind.entries.size
-    }
+    override fun progress(world: World): Float = birdsCleared(world) / BossKind.entries.size
 
-    override fun baseSpeed(world: World): Float = 110f + 100f * progress(world)
+    // Keep the original pace through the first three birds and hold it for Storm Crow.
+    override fun baseSpeed(world: World): Float = 110f + 100f * (birdsCleared(world) / BossKind.entries.lastIndex).coerceAtMost(1f)
+
+    private fun birdsCleared(world: World): Float {
+        val partial = world.boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
+        return world.bossesDefeated + partial
+    }
 
     override fun afterBossDefeated(world: World) {
         world.score = world.bossesDefeated

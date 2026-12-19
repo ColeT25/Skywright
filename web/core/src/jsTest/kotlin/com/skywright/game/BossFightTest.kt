@@ -330,11 +330,30 @@ class BossFightTest {
         assertFalse(bird(CalmBoss.GREY_OWL).also { owl -> runUntil(owl) { it.state == BossState.HOVER } }.windRequested)
     }
 
+    @Test fun stormCrowClearsLiveShotsWhenTheRetreatIsTelegraphed() {
+        val events = mutableListOf<GameEvent>()
+        val crow = bird(EnrageableBoss.STORM_CROW, events)
+        runUntil(crow) { it.state == BossState.HOVER }
+        repeat(2) { assertTrue(crow.strike(crow.y)) }
+        assertEquals(5, crow.health)
+        runUntil(crow) { it.shots.isNotEmpty() }
+        assertTrue(crow.strike(crow.y))
+        assertEquals(4, crow.health)
+        assertEquals(BossState.ENRAGE, crow.state)
+        assertTrue(crow.inIntermission)
+        assertTrue(crow.shots.isEmpty())
+        assertFalse(crow.strike(crow.y))
+        assertEquals(1, events.count { it == GameEvent.BOSS_ENRAGE })
+    }
+
     @Test fun birdsEscalateInAnUnbrokenRankOrder() {
         // A duplicate or skipped rank would silently reorder boss rush and Endless.
         assertEquals(BossKind.entries.indices.toList(), BossKind.entries.map { it.rank })
         assertEquals(CalmBoss.entries.size + EnrageableBoss.entries.size, BossKind.entries.size)
-        assertEquals(listOf(CalmBoss.GREY_OWL, EnrageableBoss.KESTREL, EnrageableBoss.NIGHT_RAVEN), BossKind.entries)
+        assertEquals(
+            listOf(CalmBoss.GREY_OWL, EnrageableBoss.KESTREL, EnrageableBoss.NIGHT_RAVEN, EnrageableBoss.STORM_CROW),
+            BossKind.entries,
+        )
     }
 
     @Test fun everyBirdHasItsOwnIdAndOnlyEnrageableBirdsAnswerAsEnrageable() {
@@ -352,21 +371,22 @@ class BossFightTest {
         assertNull(BossKind.withId("eagle"))
     }
 
-    @Test fun campaignHasThreeChaptersOfFiveEndingInBosses() {
-        assertEquals(3, Campaign.chapters.size)
+    @Test fun campaignHasFourChaptersOfFiveEndingInBosses() {
+        assertEquals(4, Campaign.chapters.size)
         Campaign.chapters.forEachIndexed { index, chapter ->
             assertEquals(index + 1, chapter.number)
             assertEquals(5, chapter.levels.size)
             assertEquals(BossKind.entries[index], chapter.levels.last().boss)
             assertTrue(chapter.levels.dropLast(1).all { it.boss == null })
         }
-        assertEquals(15, Campaign.levels.size)
+        assertEquals(20, Campaign.levels.size)
         assertEquals(listOf("First Flight", "Paper Maze", "Crosswinds"), Campaign.levels.take(3).map { it.title })
         assertEquals("2-1", Campaign.levels[5].code)
         assertEquals(Campaign.levels[6], Campaign.levels[5].next)
         assertNull(Campaign.levels.last().next)
-        assertNotNull(Campaign.level("3-5"))
-        assertNull(Campaign.level("4-1"))
+        val raven = assertNotNull(Campaign.level("3-5"))
+        assertEquals(assertNotNull(Campaign.level("4-1")), raven.next)
+        assertEquals("4-5", Campaign.levels.last().code)
         assertEquals("1-3 Crosswinds", Campaign.levels[2].toString())
     }
 }

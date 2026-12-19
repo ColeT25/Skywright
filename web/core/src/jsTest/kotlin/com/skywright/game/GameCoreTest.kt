@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -591,7 +592,7 @@ class GameCoreTest {
         }
         if (world.phase != GamePhase.WON) return failureState ?: "still flying: ${world.phase}"
         assertEquals(BossKind.entries.toList(), order.toList())
-        assertEquals(3, world.score)
+        assertEquals(BossKind.entries.size, world.score)
         assertEquals(1f, game.progress())
         assertTrue(world.walls.isEmpty())
         assertEquals(1, game.takeEvents().count { it == GameEvent.WIN })
@@ -704,27 +705,28 @@ class GameCoreTest {
         }
     }
 
-    @Test fun worldFourPreviewTeachesMotionBeforeMixingItWithDrafts() {
-        val preview = checkNotNull(Campaign.flight("4-1"))
-        assertEquals(null, preview.next)
-        assertEquals("3-5", Campaign.levels.last().code)
-        assertEquals(null, Campaign.levels.last().next)
-        assertEquals(
-            listOf(WallMovement.DriftThroughCut(22f), WallMovement.Stationary, WallMovement.Stationary, WallMovement.DriftThroughCut(34f)),
-            preview.walls.map { it.movement },
-        )
-        val game = GameCore(GameMode.Level(preview))
-        assertEquals(listOf(-1, 1), game.world.gusts.map { it.direction })
-        assertEquals(listOf(2, 3), game.world.gusts.map { draft -> game.world.walls.indexOfFirst { it.id == draft.nextWallId } })
-        for (draft in game.world.gusts) {
-            val wall = game.world.walls.single { it.id == draft.nextWallId }
+    @Test fun worldFourTeachesMotionAndDraftsBeforeCombiningThem() {
+        val levels = Campaign.chapters.last().levels
+        val first = levels.first()
+        assertIs<WallMovement.DriftThroughCut>(first.walls.first().movement)
+        assertTrue(first.walls.any { it.movement == WallMovement.Stationary })
+        assertTrue(first.walls.any { it.movement is WallMovement.DriftUntilCut })
+        assertTrue(first.walls.all { it.wind == 0 })
+
+        val second = levels[1]
+        assertTrue(second.walls.filter { it.wind != 0 }.all { it.movement == WallMovement.Stationary })
+        val world = GameCore(GameMode.Level(second)).world
+        assertEquals(listOf(-1, 1), world.gusts.map { it.direction })
+        assertEquals(listOf(1, 2), world.gusts.map { draft -> world.walls.indexOfFirst { it.id == draft.nextWallId } })
+        for (draft in world.gusts) {
+            val wall = world.walls.single { it.id == draft.nextWallId }
             assertEquals(GameCore.GUST_RECOVERY_DISTANCE, wall.x - draft.x - draft.width)
         }
-        assertEquals(null, guidedLevel(preview, GameCore.DEFAULT_SEED))
+        assertTrue(levels[2].walls.any { it.wind != 0 && it.movement is WallMovement.DriftThroughCut })
     }
 
-    @Test fun previewOpeningKeepsItsPhaseThroughCutAndCollisionUsesItsMovingEdge() {
-        val game = GameCore(GameMode.Level(checkNotNull(Campaign.flight("4-1"))))
+    @Test fun openingKeepsItsPhaseThroughCutAndCollisionUsesItsMovingEdge() {
+        val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("4-1"))))
         val wall = game.world.walls.first()
         val step = 1f / 60f
         game.start()
@@ -767,6 +769,74 @@ class GameCoreTest {
         assertTrue(moth.y + GameCore.BIRD_RADIUS < cut.bottom)
         game.update(step)
         assertEquals(GamePhase.OVER, game.world.phase)
+    }
+
+    @Test fun stormCrowReturnsOnlyAfterTheLastGauntletWallAndRecovery() {
+        val crow = EnrageableBoss.STORM_CROW
+        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(crow)))
+        val world = game.world
+        val boss = assertNotNull(world.boss)
+        val step = 1f / 60f
+        game.invincible = true
+        game.start()
+
+        fun advanceUntil(state: BossState) {
+            repeat(1_200) {
+                if (boss.state == state) return
+                game.update(step)
+            }
+            error("Expected $state but reached ${boss.state}")
+        }
+
+        advanceUntil(BossState.HOVER)
+        repeat(crow.health - crow.enrageAt) { assertTrue(boss.strike(boss.y)) }
+        assertEquals(BossState.ENRAGE, boss.state)
+        assertTrue(world.walls.isEmpty())
+        advanceUntil(BossState.RETREAT)
+        assertTrue(world.walls.isEmpty())
+        advanceUntil(BossState.GAUNTLET)
+        assertEquals(BossFight.OFFSCREEN_X, boss.x)
+        assertEquals(3, world.walls.size)
+        assertTrue(world.walls.any { it.driftAmplitude == 0f })
+        assertTrue(world.walls.any { it.driftAmplitude > 0f })
+        assertTrue(world.gusts.isEmpty())
+        assertEquals(110f, game.baseWallSpeed())
+        assertFalse(boss.hittable())
+
+        // Clearing the front of the last wall is insufficient while its back edge is in range.
+        val last = world.walls.last()
+        repeat(1_000) {
+            if (last.x >= GameCore.BIRD_X - GameCore.BIRD_RADIUS) game.update(step)
+        }
+        assertEquals(BossState.GAUNTLET, boss.state)
+        assertFalse(last.scored)
+        assertTrue(boss.shots.isEmpty())
+
+        advanceUntil(BossState.RECOVER)
+        assertTrue(world.walls.all { it.scored })
+        assertEquals(0, world.score)
+        assertEquals(0, world.bossesDefeated)
+        repeat(59) { game.update(step) }
+        assertEquals(BossState.RECOVER, boss.state)
+        assertFalse(boss.hittable())
+        assertTrue(boss.shots.isEmpty())
+        val events = game.takeEvents()
+        assertEquals(1, events.count { it == GameEvent.BOSS_ENRAGE })
+        assertTrue(events.none { it in listOf(GameEvent.BOSS_CRY, GameEvent.BOSS_CHARGE, GameEvent.BOSS_FIRE, GameEvent.BOSS_DOWN) })
+
+        advanceUntil(BossState.ENTER)
+        assertTrue(boss.enraged)
+        assertEquals(crow.enrageAt, boss.health)
+        advanceUntil(BossState.HOVER)
+        assertTrue(boss.strike(boss.y))
+        advanceUntil(BossState.CHARGE)
+        assertTrue(GameEvent.BOSS_CHARGE in game.takeEvents())
+        assertFalse(boss.inIntermission)
+        repeat(boss.health) { assertTrue(boss.strike(boss.y)) }
+        game.takeEvents().also {
+            assertEquals(1, it.count { event -> event == GameEvent.BOSS_DOWN })
+            assertFalse(GameEvent.BOSS_ENRAGE in it)
+        }
     }
 
     @Test fun everyLevelCanBeClearedThroughItsFinalWall() {

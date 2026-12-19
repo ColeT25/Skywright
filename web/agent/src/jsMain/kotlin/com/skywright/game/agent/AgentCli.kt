@@ -312,8 +312,9 @@ private fun help(): String =
       can move into or out of its path while it flies, so aim for where the
       target will be.
 
-      Some bands drift up and down. In preview flight 4-1, some openings keep
-      drifting after the cut. Drafts push the moth while it is inside them.
+      Some bands drift up and down. In World 4, some openings keep
+      drifting after the cut. Their openingVy is negative when rising.
+      Drafts push the moth while it is inside them.
       Boss levels end with a bird after the last wall. Hit it with
       bursts (glide and release at its height) when no closed wall is on screen
       and it isn't diving.
@@ -321,6 +322,8 @@ private fun help(): String =
         blast         a shot flies toward where you are when it fires.
         volley        a wall of shots with one opening; be at "opening".
         enraged       at low health the bird gets faster and fires twice.
+        gauntlet      Storm Crow retreats once. Clear the walls while it is
+                      away; it returns enraged after a short recovery.
 
     TIMING
       Timed mode (the default): every move first lets 150 ms of game time
@@ -330,7 +333,7 @@ private fun help(): String =
 
     COMMANDS
       new <flight> [--free] [--turn-ms N] [--seed N]
-                      Start 1-1 to 3-5, the 4-1 preview, endless, or rush.
+                      Start 1-1 to 4-5, endless, or rush.
       new endless --sunrise N
                       Start at N percent of the way to dawn (0–100).
       new endless --boss ${BossKind.entries.joinToString("|") { it.id }} [--enraged]
