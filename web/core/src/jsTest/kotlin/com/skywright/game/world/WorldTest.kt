@@ -4,6 +4,7 @@ import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
+import com.skywright.game.Wall
 import com.skywright.game.WallPlacement
 import com.skywright.game.World
 import com.skywright.game.WorldLayout
@@ -90,6 +91,45 @@ class WorldTest {
         world.removePulse(world.pulses.single())
         world.removeSpentObstacles(offscreenX = -40f)
         assertTrue(world.walls.isEmpty())
+    }
+
+    @Test fun aWallFromAnotherWorldCannotReceiveTheShotEvenWhenItsIdMatches() {
+        val layout = WorldLayout(walls = listOf(WallPlacement(260f, 350f)))
+        val world = World(layout)
+        val foreignWall = World(layout).walls.single()
+
+        assertEquals(world.walls.single().id, foreignWall.id)
+        assertFailsWith<IllegalStateException> { world.addPulse(foreignWall, x = 120f, y = 350f) }
+        assertTrue(world.pulses.isEmpty())
+        assertFalse(foreignWall.pulsePending)
+    }
+
+    @Test fun clearingTheSkyRemovesDraftsAndReleasesThePulseTarget() {
+        val opening = WallPlacement(600f, 350f, gust = GustPlacement(90f, 1))
+        val world = World(WorldLayout(walls = listOf(opening)))
+        val target = world.walls.single()
+        world.addPulse(target, x = 120f, y = 350f)
+
+        world.clearSky()
+
+        assertTrue(world.walls.isEmpty())
+        assertTrue(world.gusts.isEmpty())
+        assertTrue(world.pulses.isEmpty())
+        assertFalse(target.pulsePending)
+    }
+
+    @Test fun replacingWallsCancelsThePulseEvenIfTheReplacementReusesTheId() {
+        val world = World(WorldLayout(walls = listOf(WallPlacement(260f, 350f))))
+        val target = world.walls.single()
+        val replacement = Wall(target.id, 320f)
+        world.addPulse(target, x = 120f, y = 350f)
+
+        world.replaceWalls(replacement)
+
+        assertSame(replacement, world.walls.single())
+        assertTrue(world.pulses.isEmpty())
+        assertFalse(target.pulsePending)
+        assertFalse(replacement.pulsePending)
     }
 
     @Test fun winningCancelsTheHoldAndDrainingEventsPreservesTheirOrder() {

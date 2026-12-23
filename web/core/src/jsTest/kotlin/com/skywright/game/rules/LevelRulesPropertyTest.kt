@@ -64,6 +64,10 @@ class LevelRulesPropertyTest {
                 val facts = StepFacts(wallCount, bossPresent = false, bossesDefeated = 0, allWallsScored = true, lastWall = null)
                 val expected = finalBoss?.let { CompletionDecision.SpawnBoss(it) } ?: CompletionDecision.Win
                 assertEquals(ModeStep.Apply(rules, expected), rules.afterStep(facts, 1f / 60f))
+                if (finalBoss != null) {
+                    val defeated = facts.copy(bossesDefeated = 1)
+                    assertEquals(ModeStep.Apply(rules, CompletionDecision.Win), rules.afterStep(defeated, 1f / 60f))
+                }
             }
         }
     }

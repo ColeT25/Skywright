@@ -51,6 +51,8 @@ class EndlessRulesPropertyTest {
             val startingDawn = sunrise * 3f
             assertEquals(startingDawn, original.dawnClock)
             assertTrue(original.nextBossAt - startingDawn in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+            val firstInterval = GameCore.BOSS_MIN_INTERVAL + roll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
+            assertEquals(startingDawn + firstInterval, original.nextBossAt, 0.001f)
             assertEquals(original, original.beforeStep(bossPresent = true, dt = seconds.toFloat()))
 
             val next = original.beforeStep(bossPresent = false, dt = seconds.toFloat())
@@ -61,6 +63,8 @@ class EndlessRulesPropertyTest {
             assertEquals(progress, next.progress(facts))
             assertEquals(110f + 100f * progress, next.baseSpeed(facts), 0.001f)
             assertEquals((300 - elapsed.toInt()).coerceAtLeast(0), next.secondsToDawn())
+            val fractionalStep = next.beforeStep(bossPresent = false, dt = 0.25f)
+            assertEquals(next.secondsToDawn(), fractionalStep.secondsToDawn())
             assertEquals(if (elapsed < 25f) 0f else 0.06f + 0.10f * progress, next.gustChance(), 0.001f)
         }
     }
@@ -90,8 +94,16 @@ class EndlessRulesPropertyTest {
         checkProperty(
             seed = 73,
             cases = 100,
-            generate = { random -> BossTiming(random.nextInt(0, 17), random.nextInt(0, 251), random.nextFloat(), random.nextFloat()) },
-        ) { (defeated, score, openingRoll, laterRoll) ->
+            generate = { random ->
+                BossTiming(
+                    random.nextInt(0, 17),
+                    random.nextInt(0, 251),
+                    random.nextFloat(),
+                    random.nextFloat(),
+                    BossKind.entries.random(random),
+                )
+            },
+        ) { (defeated, score, openingRoll, laterRoll, requestedBoss) ->
             val starting = EndlessRules.start(GameMode.Endless(), 300f, openingRoll)
             val beforeBoss = StepFacts(score, bossPresent = false, bossesDefeated = defeated, allWallsScored = false, lastWall = null)
             val expectedBird = BossKind.entries.getOrElse(defeated) { BossKind.entries.last() }
@@ -102,18 +114,21 @@ class EndlessRulesPropertyTest {
             val waiting = assertIs<ModeStep.Apply>(due.afterStep(beforeBoss, 1f / 60f))
             assertEquals(CompletionDecision.KeepFlying, waiting.decision)
             val clearSky = beforeBoss.copy(allWallsScored = true)
-            val spawn = assertIs<ModeStep.Apply>(waiting.rules.afterStep(clearSky, 1f / 60f))
+            val late = assertIs<EndlessRules>(waiting.rules).beforeStep(bossPresent = false, dt = 0.75f)
+            val spawn = assertIs<ModeStep.Apply>(late.afterStep(clearSky, 1f / 60f))
             assertEquals(CompletionDecision.SpawnBoss(expectedBird), spawn.decision)
             assertEquals(ModeStep.Apply(due), due.afterStep(clearSky.copy(bossPresent = true), 1f / 60f))
             assertEquals(CompletionDecision.SpawnBoss(expectedBird, clearSky = true), due.summon(false, defeated).decision)
             assertEquals(ModeStep.Apply(due), due.summon(true, defeated))
+            assertEquals(CompletionDecision.SpawnBoss(requestedBoss, clearSky = true), due.summon(false, defeated, requestedBoss).decision)
+            assertEquals(ModeStep.Apply(due), due.summon(true, defeated, requestedBoss))
 
             val reward = assertIs<BossReward.Reschedule>(spawn.rules.afterBossDefeated(score, defeated + 1))
             val rescheduled = reward.rules.scheduleBoss(laterRoll)
             assertEquals(score + GameCore.BOSS_BONUS, reward.score)
-            assertEquals(due.dawnClock, rescheduled.dawnClock)
+            assertEquals(late.dawnClock, rescheduled.dawnClock)
             val interval = GameCore.BOSS_MIN_INTERVAL + laterRoll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
-            assertEquals(due.dawnClock + interval, rescheduled.nextBossAt, 0.001f)
+            assertEquals(late.dawnClock + interval, rescheduled.nextBossAt, 0.001f)
             assertEquals(ModeStep.FillSky(rescheduled, null), rescheduled.afterStep(clearSky, 1f / 60f))
         }
     }
@@ -181,6 +196,7 @@ class EndlessRulesPropertyTest {
         val score: Int,
         val openingRoll: Float,
         val laterRoll: Float,
+        val requestedBoss: BossKind,
     )
 
     private data class WallChoices(

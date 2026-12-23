@@ -4,6 +4,7 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossState
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
+import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
 import com.skywright.game.OpeningBoss
@@ -97,12 +98,29 @@ class WorldPropertyTest {
             generate = { random -> listOf(0, random.nextInt(1, 101), random.nextInt(-100, 0), random.nextInt(1, 101)).shuffled(random) },
         ) { lifetimes ->
             val world = World()
-            val sparks = lifetimes.mapIndexed { index, lifetime -> Spark(index.toFloat(), 350f, 0f, 0f, lifetime / 100f) }
+            val sparks =
+                lifetimes.mapIndexed { index, lifetime -> Spark(index.toFloat(), 350f, 0f, 0f, lifetime / 100f, warm = index % 2 == 0) }
             sparks.forEach(world::addSpark)
 
             assertEquals(sparks, world.sparks)
             world.removeExpiredSparks()
             assertEquals(sparks.filter { it.life > 0f }, world.sparks)
+        }
+    }
+
+    @Test fun drainingKeepsEveryEventInOrderIncludingRepeatedEvents() {
+        checkProperty(
+            seed = 109,
+            cases = 100,
+            generate = { random ->
+                val repeated = GameEvent.entries.random(random)
+                listOf(repeated, repeated) + List(random.nextInt(0, 13)) { GameEvent.entries.random(random) }
+            },
+        ) { events ->
+            val world = World()
+            events.forEach(world::recordEvent)
+            assertEquals(events, world.takeEvents())
+            assertTrue(world.takeEvents().isEmpty())
         }
     }
 

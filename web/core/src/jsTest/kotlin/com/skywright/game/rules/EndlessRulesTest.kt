@@ -10,6 +10,14 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 
 class EndlessRulesTest {
+    @Test fun gustsBecomeEligibleAtExactlyTwentyFiveSeconds() {
+        val opening = EndlessRules.start(GameMode.Endless(), dawnSeconds = 300f, firstBossRoll = 0f)
+        val justBefore = opening.beforeStep(bossPresent = false, dt = 24.75f)
+        assertEquals(0f, justBefore.gustChance())
+        val atThreshold = justBefore.beforeStep(bossPresent = false, dt = 0.25f)
+        assertEquals(0.06f + 0.10f * (25f / 300f), atThreshold.gustChance(), 0.001f)
+    }
+
     @Test fun aLaterSunriseSetsTheInitialDifficulty() {
         val rules = EndlessRules.start(GameMode.Endless(sunrise = 60), dawnSeconds = 300f, firstBossRoll = 0f)
 
