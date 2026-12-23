@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class AgentRunTest {
@@ -17,7 +18,12 @@ class AgentRunTest {
         val run = AgentRun(RunSetup("1-1"))
         run.perform(Command.Flap)
         assertEquals(RunSetup.DEFAULT_TURN_TICKS, run.tick)
-        assertEquals(GameCore.FLAP_SPEED, run.core.world.moth.vy)
+        assertEquals(
+            GameCore.FLAP_SPEED,
+            run.core
+                .frame()
+                .moth.vy,
+        )
         assertEquals(listOf(Input(9, true), Input(9, false)), run.inputs)
     }
 
@@ -37,7 +43,7 @@ class AgentRunTest {
         val long = AgentRun(RunSetup("1-1", turnTicks = 0))
         long.perform(Command.Glide(AgentRun.ticksFor(250.0)))
         assertTrue(GameEvent.FIRE in long.lastMoveEvents)
-        assertEquals(1, long.core.world.pulses.size)
+        assertNotNull(long.core.aimState().pulse)
     }
 
     @Test fun pressAndReleaseSpanSeveralCommands() {
@@ -46,7 +52,11 @@ class AgentRunTest {
         assertTrue(run.holding)
         assertFailsWith<IllegalStateException> { run.perform(Command.Flap) }
         run.perform(Command.Wait(6))
-        assertTrue(run.core.world.moth.gliding)
+        assertTrue(
+            run.core
+                .frame()
+                .moth.gliding,
+        )
         run.perform(Command.Release)
         assertFalse(run.holding)
         assertTrue(GameEvent.FIRE in run.lastMoveEvents)
@@ -59,15 +69,7 @@ class AgentRunTest {
             .forEach(run::perform)
         val copy = AgentRun.replay(run.setup, run.inputs, run.tick)
         assertEquals(run.tick, copy.tick)
-        assertEquals(run.core.world.moth.y, copy.core.world.moth.y)
-        assertEquals(run.core.world.moth.vy, copy.core.world.moth.vy)
-        assertEquals(
-            run.core.world.walls
-                .map { it.toString() },
-            copy.core.world.walls
-                .map { it.toString() },
-        )
-        assertEquals(run.core.world.moth.shotCooldown, copy.core.world.moth.shotCooldown)
+        assertEquals(run.core.frame(), copy.core.frame())
         assertEquals(run.holding, copy.holding)
     }
 
@@ -81,7 +83,7 @@ class AgentRunTest {
     @Test fun aFinishedFlightRefusesMoreCommands() {
         val run = AgentRun(RunSetup("1-1"))
         run.perform(Command.Wait(600))
-        assertEquals(GamePhase.OVER, run.core.world.phase)
+        assertEquals(GamePhase.OVER, run.core.phase)
         assertTrue(GameEvent.HIT in run.lastMoveEvents)
         assertFailsWith<IllegalStateException> { run.perform(Command.Flap) }
     }
@@ -89,12 +91,12 @@ class AgentRunTest {
     @Test fun aCrashDuringTheTurnOrAGlideLeavesNoDanglingInput() {
         val slow = AgentRun(RunSetup("1-1", turnTicks = 600))
         slow.perform(Command.Flap)
-        assertEquals(GamePhase.OVER, slow.core.world.phase)
+        assertEquals(GamePhase.OVER, slow.core.phase)
         assertTrue(slow.inputs.isEmpty())
 
         val long = AgentRun(RunSetup("1-1", turnTicks = 0))
         long.perform(Command.Glide(600))
-        assertEquals(GamePhase.OVER, long.core.world.phase)
+        assertEquals(GamePhase.OVER, long.core.phase)
         assertEquals(listOf(Input(0, true)), long.inputs)
     }
 
@@ -117,7 +119,7 @@ class AgentRunTest {
             run.perform(pilot(run))
             commands++
         }
-        assertEquals(GamePhase.WON, run.core.world.phase)
+        assertEquals(GamePhase.WON, run.core.phase)
         val restored = decodeSession(encodeSession(run))
         assertTrue(GameEvent.WIN in restored.lastMoveEvents)
         val summary = JSON.parse<dynamic>(summarize(restored, compact = false))
@@ -126,13 +128,13 @@ class AgentRunTest {
     }
 
     private fun pilot(run: AgentRun): Command {
-        val core = run.core
+        val frame = run.core.frame()
         val turn = run.setup.turnTicks * AgentRun.STEP
         // Where the moth will be when this command's input lands, ignoring drafts.
-        val landing = core.world.moth.y + core.world.moth.vy * turn + GameCore.GRAVITY * turn * turn / 2f
-        val wall = core.world.walls.firstOrNull { it.x + GameCore.WALL_WIDTH > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
-        val goal = wall?.gapCenter ?: wall?.weakCenter ?: 350f
-        if (wall != null && wall.gapCenter == null && core.world.canFire() && abs(landing - goal) < wall.weakHalfHeight / 2f) {
+        val landing = frame.moth.y + frame.moth.vy * turn + GameCore.GRAVITY * turn * turn / 2f
+        val wall = frame.walls.firstOrNull { it.x + GameCore.WALL_WIDTH > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
+        val goal = wall?.opening?.let { (it.top + it.bottom) / 2f } ?: wall?.weakCenter ?: 350f
+        if (wall != null && wall.opening == null && frame.aim.canFire && abs(landing - goal) < wall.weakHalfHeight / 2f) {
             return Command.Glide(12)
         }
         return if (landing > goal + 10f) Command.Flap else Command.Wait(2)

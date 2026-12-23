@@ -107,7 +107,7 @@ class WorldQueriesPropertyTest {
             val center = wall.weakCenter
             val halfHeight = placement.weakHalfHeight
 
-            assertEquals(placement.x, world.aimX())
+            assertEquals(placement.x, world.aimTarget()?.x)
             assertFalse(world.alignedAt(placement.center), "The wall has drifted away from its original center")
             for (direction in listOf(-1, 1)) {
                 assertTrue(world.alignedAt(center + direction * (halfHeight - 1f)))
@@ -127,18 +127,18 @@ class WorldQueriesPropertyTest {
             val boss = assertNotNull(world.boss)
             boss.advanceTo(BossState.HOVER)
 
-            assertEquals(wall.x, world.aimX())
+            assertEquals(wall.x, world.aimTarget()?.x)
             assertFalse(world.alignedAt(boss.y), "The wall has aiming priority")
             world.walls.single().cut(wall.center)
 
-            assertEquals(boss.x - boss.radius, world.aimX())
+            assertEquals(boss.x - boss.radius, world.aimTarget()?.x)
             for (direction in listOf(-1, 1)) {
                 assertTrue(world.alignedAt(boss.y + direction * (boss.hitRadius - 1f)))
                 assertFalse(world.alignedAt(boss.y + direction * (boss.hitRadius + 1f)))
             }
 
             boss.advanceTo(BossState.SWOOP)
-            assertNull(world.aimX())
+            assertNull(world.aimTarget()?.x)
             assertFalse(world.alignedAt(boss.y))
         }
     }
@@ -169,7 +169,7 @@ class WorldQueriesPropertyTest {
 
     private fun World.alignedAt(y: Float): Boolean {
         moth.y = y
-        return aimAligned()
+        return aimTarget()?.aligned == true
     }
 
     private fun BossFight.advanceTo(expected: BossState) {

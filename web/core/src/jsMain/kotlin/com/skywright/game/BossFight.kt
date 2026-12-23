@@ -185,7 +185,7 @@ enum class BossState {
  * toward where the moth was when it fired. Volley blasts fan out from the beak
  * and level off at [laneY].
  */
-class BossShot internal constructor(
+internal class BossShot(
     x: Float,
     y: Float,
     val vx: Float,
@@ -227,7 +227,7 @@ class BossShot internal constructor(
  * Only [GameCore] creates and drives a fight. The bird reports what it does
  * through [emit], which the core supplies, so it never sees how events are kept.
  */
-class BossFight internal constructor(
+internal class BossFight(
     val kind: BossKind,
     private val emit: (GameEvent) -> Unit,
 ) {

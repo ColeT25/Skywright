@@ -164,7 +164,7 @@ class AgentRun(
     val inputs: List<Input> get() = recorded
     private var heldSince: Int? = null
     val holding: Boolean get() = heldSince != null
-    val finished: Boolean get() = core.world.phase == GamePhase.OVER || core.world.phase == GamePhase.WON
+    val finished: Boolean get() = core.phase == GamePhase.OVER || core.phase == GamePhase.WON
 
     /** Where the latest move began, or null before the first move. */
     var lastMove: MoveStart? = null

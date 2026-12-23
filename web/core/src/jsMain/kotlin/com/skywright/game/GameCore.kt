@@ -63,7 +63,7 @@ private fun circleRect(
  * A paper wall. Clients read walls; only the core moves, opens and scores them,
  * so the changing properties can be set only from inside the core.
  */
-class Wall internal constructor(
+internal class Wall(
     val id: Int,
     x: Float,
     gapCenter: Float? = null,
@@ -146,7 +146,7 @@ class Wall internal constructor(
 }
 
 /** The moth's air burst, flying toward the wall or bird it [targetId]s. */
-class Pulse internal constructor(
+internal class Pulse(
     val targetId: Int,
     x: Float,
     val y: Float,
@@ -158,7 +158,7 @@ class Pulse internal constructor(
 }
 
 /** A cosmetic spark from a burst. */
-class Spark internal constructor(
+internal class Spark(
     x: Float,
     y: Float,
     vx: Float,
@@ -183,7 +183,7 @@ class Spark internal constructor(
 private const val GUST_EDGE_WIDTH = 20f
 
 /** A draft lane that pushes the moth up or down while it flies through. */
-class WindGust internal constructor(
+internal class WindGust(
     x: Float,
     val width: Float,
     val direction: Int,
@@ -321,7 +321,83 @@ class GameCore internal constructor(
         private set
 
     /** The shared simulation state, initialized with this mode's opening layout. */
-    val world = World(openingLayout())
+    internal val world = World(openingLayout())
+
+    val phase: GamePhase get() = world.phase
+    val score: Int get() = world.score
+    val bossesDefeated: Int get() = world.bossesDefeated
+    val flightTime: Float get() = world.flightTime
+
+    /** Current aim and shot state, independent of whether the client is showing the aim guide. */
+    fun aimState(): AimState {
+        val pulse = world.pulses.firstOrNull()?.let { PulseView(it.x, it.y) }
+        val cooldown = world.moth.shotCooldown
+        val status =
+            when {
+                pulse != null -> ShotStatus.IN_FLIGHT
+                cooldown > 0f -> ShotStatus.RECHARGING
+                else -> ShotStatus.READY
+            }
+        return AimState(world.aimTarget(), world.canFire(), status, (1f - cooldown / SHOT_COOLDOWN).coerceIn(0f, 1f), pulse)
+    }
+
+    /** Captures the information a client needs to present the current flight. */
+    fun frame(): FlightFrame =
+        FlightFrame(
+            mode = mode,
+            phase = phase,
+            score = score,
+            bossesDefeated = bossesDefeated,
+            flightTime = flightTime,
+            distanceTravelled = world.distanceTravelled,
+            wallSpeed = wallSpeed(),
+            progress = progress(),
+            campaignWallProgress = campaignWallProgress(),
+            secondsToDawn = secondsToDawn(),
+            moth = MothView(world.moth.y, world.moth.vy, world.moth.gliding),
+            aim = aimState(),
+            shotGuide = if (world.guideLife > 0f) ShotGuide(world.guideY, world.guideLife) else null,
+            walls =
+                world.walls.map {
+                    WallView(
+                        x = it.x,
+                        weakCenter = it.weakCenter,
+                        weakHalfHeight = it.weakHalfHeight,
+                        opening = it.opening,
+                        driftAmplitude = it.driftAmplitude,
+                        driftVelocity = it.driftVelocity,
+                        openingVelocity = it.openingVelocity,
+                        openAge = it.openAge,
+                        missAge = it.missAge,
+                    )
+                },
+            gusts = world.gusts.map { GustView(it.x, it.width, it.direction, it.strength) },
+            boss = world.boss?.view(),
+            sparks = world.sparks.map { SparkView(it.x, it.y, it.life, it.warm) },
+        )
+
+    private fun BossFight.view(): BossView {
+        val shotTimeScale = if (state == BossState.ENRAGE || defeated || inIntermission) 1f else tempo
+        return BossView(
+            kind = kind,
+            state = state,
+            x = x,
+            y = y,
+            radius = radius,
+            health = health,
+            targetY = targetY,
+            hitFlash = hitFlash / BossFight.HIT_FLASH,
+            spin = spin,
+            enraged = enraged,
+            fury = fury,
+            inIntermission = inIntermission,
+            charging = charging,
+            chargeProgress = chargeProgress,
+            volleyGap = volleyGap,
+            volleyHeights = if (charging == BossMove.VOLLEY) volleyHeights() else emptyList(),
+            shots = shots.map { BossShotView(it.x, it.y, it.vx * shotTimeScale, it.vy * shotTimeScale, it.radius, it.laneY) },
+        )
+    }
 
     private fun openingLayout(): WorldLayout =
         when (val opening = rules.opening) {

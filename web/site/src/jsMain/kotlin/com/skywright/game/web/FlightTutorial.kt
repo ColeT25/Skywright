@@ -1,5 +1,6 @@
 package com.skywright.game.web
 
+import com.skywright.game.FlightFrame
 import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
@@ -31,22 +32,23 @@ internal class FlightTutorial {
     private var retry = false
     private var nextLessonAt: Float? = null
 
+    val complete: Boolean get() = lesson == Lesson.COMPLETE
+
     /** The practice flight for the first lesson. */
     fun start(): GameCore = attempt()
 
-    /** What to tell the player about [game] right now. */
-    fun cue(game: GameCore): TutorialCue =
+    /** What to tell the player about the current flight. */
+    fun cue(frame: FlightFrame): TutorialCue =
         when (lesson) {
             Lesson.FLAP -> TutorialCue.FLAP
-            Lesson.AIM ->
+            Lesson.AIM -> {
                 when {
-                    game.world.moth.gliding -> TutorialCue.RELEASE
-                    game.world.pulses.isNotEmpty() -> TutorialCue.SHOT
-                    retry || game.world.walls
-                        .first()
-                        .missAge > 0f -> TutorialCue.RETRY_SHOT
+                    frame.moth.gliding -> TutorialCue.RELEASE
+                    frame.aim.pulse != null -> TutorialCue.SHOT
+                    retry || frame.walls.first().missAge > 0f -> TutorialCue.RETRY_SHOT
                     else -> TutorialCue.GLIDE
                 }
+            }
             Lesson.CLEAR -> if (retry) TutorialCue.RETRY_CLEAR else TutorialCue.CLEAR
             Lesson.COMPLETE -> TutorialCue.COMPLETE
         }
@@ -55,9 +57,9 @@ internal class FlightTutorial {
         game: GameCore,
         heldSeconds: Float,
     ) {
-        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.world.moth.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
+        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.frame().moth.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
             // Let the player see the flap before setting up the next exercise.
-            nextLessonAt = game.world.flightTime + 0.25f
+            nextLessonAt = game.flightTime + 0.25f
         }
         game.endPress(heldSeconds)
     }
@@ -67,25 +69,26 @@ internal class FlightTutorial {
      * held input must be cleared: [game] itself, paused between steps, or a fresh
      * attempt. Returns null when nothing changed.
      */
-    fun advance(game: GameCore): GameCore? =
+    fun advance(
+        game: GameCore,
+        frame: FlightFrame,
+    ): GameCore? =
         when {
             lesson == Lesson.COMPLETE -> null
-            lesson == Lesson.CLEAR && game.world.score > 0 -> {
+            lesson == Lesson.CLEAR && frame.score > 0 -> {
                 lesson = Lesson.COMPLETE
                 game.apply { pause() }
             }
-            game.world.phase == GamePhase.OVER -> {
+            frame.phase == GamePhase.OVER -> {
                 retry = true
                 attempt()
             }
-            lesson == Lesson.FLAP && nextLessonAt?.let { game.world.flightTime >= it } == true -> {
+            lesson == Lesson.FLAP && nextLessonAt?.let { frame.flightTime >= it } == true -> {
                 lesson = Lesson.AIM
                 retry = false
                 attempt()
             }
-            lesson == Lesson.AIM && game.world.walls
-                .first()
-                .gapCenter != null -> {
+            lesson == Lesson.AIM && frame.walls.first().opening != null -> {
                 lesson = Lesson.CLEAR
                 retry = false
                 game.apply { pause() }

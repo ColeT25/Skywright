@@ -1,12 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-async function startWithHeldSpace(page) {
+async function openWithPausedClock(page) {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   await page.goto("/");
   await expect(
     page.getByRole("button", { name: "Endless", exact: true }),
   ).toBeEnabled();
+}
+
+async function startWithHeldSpace(page) {
+  await openWithPausedClock(page);
   await page.keyboard.down("Space");
   await page.clock.runFor(240);
 }
@@ -21,11 +25,9 @@ async function flyTowardFirstWall(page) {
 }
 
 test("starts, pauses, and resumes with the keyboard", async ({ page }) => {
-  await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Endless", exact: true }),
-  ).toBeEnabled();
+  await openWithPausedClock(page);
   await page.keyboard.press("Space");
+  await page.clock.runFor(100);
   await expect(page.locator("#game")).toHaveAttribute("data-phase", "playing");
 
   await page.keyboard.press("Escape");

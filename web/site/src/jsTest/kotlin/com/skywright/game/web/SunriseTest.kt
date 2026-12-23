@@ -26,7 +26,7 @@ class SunriseTest {
             }
         val (core, heights) = fly("1-1", inputs)
 
-        assertEquals(GamePhase.WON, core.world.phase)
+        assertEquals(GamePhase.WON, core.phase)
         assertEquals(690f, heights.first())
         assertEquals(180f, heights.last())
         assertTrue(heights.zipWithNext().count { (before, after) -> after < before } > 100, "The sun climbs through the flight")
@@ -36,7 +36,7 @@ class SunriseTest {
     @Test fun greyOwlSunriseStaysContinuousThroughTheBossesDefeat() {
         val (core, heights) = fly("1-5", OWL_WIN)
 
-        assertEquals(GamePhase.WON, core.world.phase)
+        assertEquals(GamePhase.WON, core.phase)
         assertEquals(690f, heights.first())
         assertEquals(180f, heights.last())
         // The walls, the boss's entrance, and each hit share one continuous arc.
@@ -47,14 +47,14 @@ class SunriseTest {
     @Test fun greyOwlsFirstHitEasesTheSunPartWayToItsNextMilestone() {
         val (core, heights) = fly("1-5", OWL_WIN, ticks = 465)
 
-        assertEquals(2, core.world.score)
+        assertEquals(2, core.score)
         assertTrue(heights.last() in 390f..480f, "${heights.last()}")
     }
 
     @Test fun aLaterEndlessStartBeginsWithTheSunPartWayUp() {
         val core = GameCore(GameMode.Endless(sunrise = 60), 7).apply { start() }
 
-        assertEquals(384f, Sunrise.sunY(Sunrise.progress(core)), 0.01f)
+        assertEquals(384f, Sunrise.sunY(Sunrise.progress(core.frame())), 0.01f)
     }
 
     @Test fun theSunArcsLeftAsItRises() {
@@ -82,14 +82,14 @@ class SunriseTest {
                     core.endPress((tick - heldSince) / 60f)
                 }
             }
-            if (core.world.phase != GamePhase.PLAYING) break
+            if (core.phase != GamePhase.PLAYING) break
             core.update(1f / 60f)
             heights += sunY(core)
         }
         return core to heights
     }
 
-    private fun sunY(core: GameCore): Float = Sunrise.sunY(Sunrise.progress(core))
+    private fun sunY(core: GameCore): Float = Sunrise.sunY(Sunrise.progress(core.frame()))
 
     private fun largestRise(heights: List<Float>): Float = heights.zipWithNext().maxOf { (before, after) -> before - after }
 

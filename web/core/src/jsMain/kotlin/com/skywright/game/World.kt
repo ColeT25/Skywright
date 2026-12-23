@@ -49,7 +49,7 @@ internal data class GustPlacement(
  * The shared simulation state for one flight. The engine and mode rules drive
  * the flight, and the world keeps the relationships between its entities intact.
  */
-class World internal constructor(
+internal class World(
     layout: WorldLayout = WorldLayout(),
 ) {
     var phase = GamePhase.READY
@@ -113,13 +113,13 @@ class World internal constructor(
         phase == GamePhase.PLAYING && moth.shotCooldown <= 0f && pulseList.isEmpty() &&
             (targetWall()?.let { !it.pulsePending } ?: (bossTarget() != null))
 
-    /** Where the aim line ends, or null when nothing can be targeted. */
-    fun aimX(): Float? = targetWall()?.x ?: bossTarget()?.let { it.x - it.radius }
-
-    fun aimAligned(): Boolean =
-        targetWall()?.let { abs(moth.y - it.weakCenter) <= it.weakHalfHeight }
-            ?: bossTarget()?.aligned(moth.y)
-            ?: false
+    fun aimTarget(): AimTarget? {
+        val wall = targetWall()
+        if (wall != null) {
+            return AimTarget(AimTargetKind.WALL, wall.x, abs(moth.y - wall.weakCenter) <= wall.weakHalfHeight)
+        }
+        return bossTarget()?.let { AimTarget(AimTargetKind.BOSS, it.x - it.radius, it.aligned(moth.y)) }
+    }
 
     fun activeGust(): WindGust? = gustList.firstOrNull { GameCore.BIRD_X >= it.x && GameCore.BIRD_X <= it.x + it.width }
 
@@ -222,7 +222,7 @@ class World internal constructor(
 }
 
 /** The moth: where it is, how it moves, and what the player's input is doing to it. */
-class Moth internal constructor() {
+internal class Moth {
     var y = 350f
         internal set
     var vy = 0f
