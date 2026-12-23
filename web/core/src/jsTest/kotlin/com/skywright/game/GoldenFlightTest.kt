@@ -128,6 +128,7 @@ class GoldenFlightTest {
         events: List<GameEvent>,
     ): String =
         buildString {
+            val nextBossAt = (game.rules as? EndlessRules)?.nextBossAt ?: 0f
             with(game.world) {
                 append("$phase|${moth.y},${moth.vy}|$score,$bossesDefeated|$distanceTravelled,$nextBossAt")
                 append("|${moth.gliding},${moth.shotCooldown},${moth.glideBoost}|e${events.joinToString(",")}")

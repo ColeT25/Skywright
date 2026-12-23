@@ -198,9 +198,9 @@ class WindGust internal constructor(
 class GameCore internal constructor(
     val mode: GameMode,
     seed: Int,
-    private val dawnSeconds: Float,
+    dawnSeconds: Float,
     /** Makes a run's random source from its seed. Tests can supply a scripted one. */
-    private val newRandom: (seed: Int) -> Random,
+    newRandom: (seed: Int) -> Random,
 ) {
     constructor(
         mode: GameMode = GameMode.Endless(),
@@ -249,21 +249,19 @@ class GameCore internal constructor(
     /** Play-testing aid: collisions are ignored so every attack can be watched. */
     var invincible = false
 
+    private val random = newRandom(seed)
+
     /** How this run's mode plays, consulted wherever modes differ. */
-    internal val rules = ModeRules.of(mode, dawnSeconds)
+    internal val rules = ModeRules.of(mode, dawnSeconds, random)
 
-    /** This run's state: everything that changes as it plays. */
-    val world = World(newRandom(seed), rules.newState())
-
-    init {
-        rules.setUp(world)
-    }
+    /** The shared simulation state, initialized with this mode's opening layout. */
+    val world = World(rules.initialLayout)
 
     /**
      * Everything that has happened since the last call, oldest first, for the
      * client to react to. Taking them empties the record, so one client reads them.
      */
-    fun takeEvents(): List<GameEvent> = world.events.toList().also { world.events.clear() }
+    fun takeEvents(): List<GameEvent> = world.takeEvents()
 
     /** How far through the flight the run is, from 0 to 1: toward dawn, through a level, or through the birds. */
     fun progress(): Float = rules.progress(world)
@@ -282,7 +280,7 @@ class GameCore internal constructor(
     fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
     /** Endless only: seconds left until dawn. */
-    fun secondsToDawn(): Int = rules.secondsToDawn(world)
+    fun secondsToDawn(): Int = rules.secondsToDawn()
 
     fun start() {
         if (world.phase != GamePhase.READY) return
@@ -331,28 +329,22 @@ class GameCore internal constructor(
     fun flap() {
         if (world.phase != GamePhase.PLAYING) return
         world.moth.vy = FLAP_SPEED
-        world.events += GameEvent.FLAP
+        world.recordEvent(GameEvent.FLAP)
     }
 
     private fun fire() {
         if (!world.canFire()) return
-        val target = world.targetWall()
-        if (target != null) {
-            target.pulsePending = true
-            world.pulseList += Pulse(target.id, BIRD_X + 14f, world.moth.y)
-        } else {
-            world.pulseList += Pulse(BOSS_TARGET, BIRD_X + 14f, world.moth.y)
-        }
+        world.addPulse(world.targetWall(), BIRD_X + 14f, world.moth.y)
         world.guideY = world.moth.y
         world.guideLife = 0.8f
         world.moth.shotCooldown = SHOT_COOLDOWN
-        world.events += GameEvent.FIRE
+        world.recordEvent(GameEvent.FIRE)
     }
 
     fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || dt <= 0f) return
         world.flightSeconds += dt
-        rules.beforeStep(world, dt)
+        rules.beforeStep(world.boss != null, dt)
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
         if (world.moth.pressed && !world.moth.gliding) {
@@ -377,98 +369,63 @@ class GameCore internal constructor(
         val scroll = speed * dt
         // Sample halfway through the scroll so movement and the boss use the same wind for this tick.
         val sampleX = BIRD_X + scroll / 2f
-        val wind = world.gustList.fold(0f) { push, gust -> push + gust.pushAt(sampleX) }.coerceIn(-1f, 1f)
+        val wind = world.gusts.fold(0f) { push, gust -> push + gust.pushAt(sampleX) }.coerceIn(-1f, 1f)
         world.moth.y += (world.moth.vy + wind * GUST_DRIFT) * dt
 
         world.distanceTravelled += scroll
-        world.wallList.forEach { it.advance(scroll, dt) }
-        world.gustList.forEach {
+        world.walls.forEach { it.advance(scroll, dt) }
+        world.gusts.forEach {
             it.x -= scroll
             if (it.dispersing) it.strength = max(0f, it.strength - dt / GUST_DISPERSE_SECONDS)
         }
 
         world.boss?.let { foe ->
-            if (foe.enraged && !foe.inIntermission) world.gustList.forEach { it.dispersing = true }
+            if (foe.enraged && !foe.inIntermission) world.gusts.forEach { it.dispersing = true }
             val draft = wind.compareTo(0f)
             val wasRetreating = foe.state == BossState.RETREAT
             foe.update(dt, world.moth.y, draft)
             if (wasRetreating && foe.state == BossState.GAUNTLET) {
-                foe.gauntlet.forEach { world.addAuthoredWall(it, BossFight.GAUNTLET_OPENING_HEIGHT) }
+                foe.gauntlet.forEach { world.addWall(WallPlacement.authored(it, BossFight.GAUNTLET_OPENING_HEIGHT)) }
             }
             if (foe.windRequested) {
                 foe.windRequested = false
-                world.gustList += WindGust(WIDTH + 20f, GUST_WIDTH, if (world.random.nextBoolean()) -1 else 1, world.nextWallId)
+                world.addBossGust(WIDTH + 20f, if (random.nextBoolean()) -1 else 1)
             }
         }
 
-        val pulseIterator = world.pulseList.iterator()
-        while (pulseIterator.hasNext()) {
-            val pulse = pulseIterator.next()
-            pulse.x += PULSE_SPEED * dt
-            if (pulse.targetId == BOSS_TARGET) {
-                val foe = world.boss
-                if (foe != null && pulse.x < foe.x - foe.radius) continue
-                if (foe?.strike(pulse.y) == true) {
-                    burst(foe.x, pulse.y)
-                } else {
-                    burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
-                    world.events += GameEvent.MISS
-                }
-                pulseIterator.remove()
-                continue
-            }
-            // Pulses reach their targets before walls can leave the screen.
-            val wall = world.wallList.first { it.id == pulse.targetId }
-            if (pulse.x >= wall.x) {
-                if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
-                    val center = wall.weakCenter
-                    if (abs(pulse.y - center) <= wall.weakHalfHeight) {
-                        wall.cut(center)
-                        burst(wall.x, center)
-                        world.events += GameEvent.OPEN
-                    } else {
-                        wall.missAge = 0.42f
-                        burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
-                        world.events += GameEvent.MISS
-                    }
-                }
-                wall.pulsePending = false
-                pulseIterator.remove()
-            }
-        }
+        advancePulse(dt)
 
-        world.sparkList.forEach {
+        world.sparks.forEach {
             it.x += it.vx * dt
             it.y += it.vy * dt
             it.vy += 130f * dt
             it.life -= dt
         }
-        world.sparkList.removeAll { it.life <= 0f }
+        world.removeExpiredSparks()
 
         if (invincible) {
             world.moth.y = world.moth.y.coerceIn(TOP + BIRD_RADIUS, BOTTOM - BIRD_RADIUS)
-        } else if (world.moth.y - BIRD_RADIUS < TOP || world.moth.y + BIRD_RADIUS > BOTTOM || world.wallList.any(::hitsWall) ||
+        } else if (world.moth.y - BIRD_RADIUS < TOP || world.moth.y + BIRD_RADIUS > BOTTOM || world.walls.any(::hitsWall) ||
             world.boss?.let { it.touches(BIRD_X, world.moth.y, BIRD_RADIUS) || it.shotHits(BIRD_X, world.moth.y, BIRD_RADIUS) } == true
         ) {
             cancelPress()
             world.phase = GamePhase.OVER
-            world.events += GameEvent.HIT
+            world.recordEvent(GameEvent.HIT)
             return
         }
 
         val gauntlet = world.boss?.takeIf { it.state == BossState.GAUNTLET }
-        world.wallList.forEach { wall ->
+        world.walls.forEach { wall ->
             if (!wall.scored && wall.x + WALL_WIDTH < BIRD_X - BIRD_RADIUS) {
                 wall.scored = true
                 if (gauntlet == null) {
                     world.score++
-                    world.events += GameEvent.SCORE
+                    world.recordEvent(GameEvent.SCORE)
                 }
             }
         }
-        if (gauntlet != null && world.wallList.all { it.scored }) gauntlet.finishGauntlet()
-        world.wallList.removeAll { it.x + WALL_WIDTH < -40f }
-        world.gustList.removeAll { it.x + it.width < -40f || it.strength <= 0f }
+        if (gauntlet != null && world.walls.all { it.scored }) gauntlet.finishGauntlet()
+        world.removeSpentObstacles(-40f)
 
         if (world.boss?.gone == true) {
             world.boss = null
@@ -476,6 +433,40 @@ class GameCore internal constructor(
             rules.afterBossDefeated(world)
         }
         rules.afterStep(world, dt)
+    }
+
+    private fun advancePulse(dt: Float) {
+        val pulse = world.pulses.firstOrNull() ?: return
+        pulse.x += PULSE_SPEED * dt
+        if (pulse.targetId == BOSS_TARGET) {
+            val foe = world.boss
+            if (foe != null && pulse.x < foe.x - foe.radius) return
+            if (foe?.strike(pulse.y) == true) {
+                burst(foe.x, pulse.y)
+            } else {
+                burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                world.recordEvent(GameEvent.MISS)
+            }
+            world.removePulse(pulse)
+            return
+        }
+        // Pulses reach their targets before walls can leave the screen.
+        val wall = world.walls.first { it.id == pulse.targetId }
+        if (pulse.x >= wall.x) {
+            if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
+                val center = wall.weakCenter
+                if (abs(pulse.y - center) <= wall.weakHalfHeight) {
+                    wall.cut(center)
+                    burst(wall.x, center)
+                    world.recordEvent(GameEvent.OPEN)
+                } else {
+                    wall.missAge = 0.42f
+                    burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                    world.recordEvent(GameEvent.MISS)
+                }
+            }
+            world.removePulse(pulse)
+        }
     }
 
     private fun hitsWall(wall: Wall): Boolean {
@@ -512,7 +503,7 @@ class GameCore internal constructor(
         repeat(14) { index ->
             val angle = index * 6.283185f / 14f
             val force = 55f + world.effectsRandom.nextFloat() * 105f
-            world.sparkList +=
+            world.addSpark(
                 Spark(
                     x,
                     y,
@@ -520,7 +511,8 @@ class GameCore internal constructor(
                     kotlin.math.sin(angle) * force,
                     0.4f + world.effectsRandom.nextFloat() * 0.45f,
                     warm,
-                )
+                ),
+            )
         }
     }
 }

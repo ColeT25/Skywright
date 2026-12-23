@@ -101,9 +101,17 @@ npm --prefix web run test:browser
 
 Use `bash ./gradlew -p web spotlessApply` to format Kotlin and `npm --prefix web run format` to format the handwritten web files. Kotlin compilation enables progressive mode and treats warnings as errors.
 
-The Node tests must cover at least 95% of lines in each of `GameCore.kt`, `BossFight.kt`, `ModeRules.kt`, `ScreenLayout.kt`, `Sunrise.kt`, and the agent CLI's `AgentRun.kt`, `AgentCli.kt`, and `Observation.kt`. `World.kt` has a lower floor: it is mostly properties whose generated setters the source maps count as unrun lines, so its floor sits just under what CI measures. `web/tests/verify-coverage.js` holds each file's floor. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to each of those files and writes the report to `web/build/coverage/report/index.html`. `NodeCli.kt`, which only connects the CLI to Node's arguments and files, is checked instead by `test:agent`, which runs the packaged CLI the way an agent would. On Windows, local line coverage can read a few points lower than CI for the same code, so CI's result is the one that counts.
+The Node tests must cover at least 95% of lines in each of `GameCore.kt`, `BossFight.kt`, `ModeRules.kt`, `ScreenLayout.kt`, `Sunrise.kt`, and the agent CLI's `AgentRun.kt`, `AgentCli.kt`, and `Observation.kt`. `World.kt` has a 90% floor because Kotlin/JS source maps can count generated setters as uncovered lines. `web/tests/verify-coverage.js` holds each file's floor. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to each of those files and writes the report to `web/build/coverage/report/index.html`. The packaged CLI smoke test covers `NodeCli.kt`, which connects the CLI to Node's arguments and files.
+
+On Windows, the same Node tests can pass while the coverage report shows several files below their floors. Use `./gradlew.bat -p web jsNodeTest` to check test results in PowerShell. If a local coverage gate fails, verify the result in Linux CI or run `npm --prefix web run test:coverage` from a Linux checkout, including one inside WSL with Linux Java and Node.
 
 Browser tests cover keyboard and touch controls, clearing a wall and restarting, canceling a held shot by pausing, saving the sound setting, and reloading offline.
+
+### Testing the game core
+
+- **Unit tests** cover exact boundaries and known bugs. Keep a focused regression test for a specific failure. [World unit tests](web/core/src/jsTest/kotlin/com/skywright/game/world/WorldTest.kt)
+- **Property tests** check invariants and expected postconditions of a public contract. Generate inputs and action sequences that meet the preconditions and exercise meaningfully different cases. Check invariants after each action when intermediate state matters. [World property tests](web/core/src/jsTest/kotlin/com/skywright/game/world/WorldPropertyTest.kt)
+- **Golden flights** are end-to-end tests of the simulation. They run seeded flights with scripted inputs and compare gameplay checkpoints to catch unintended behavior changes. Extend the flights as gameplay is added, and update the affected expectations when gameplay changes intentionally. [GoldenFlightTest](web/core/src/jsTest/kotlin/com/skywright/game/GoldenFlightTest.kt)
 
 ## Deploy
 

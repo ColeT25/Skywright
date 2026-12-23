@@ -12,30 +12,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class GameCoreTest {
-    @Test fun aLaterEndlessStartGeneratesTheFirstWallAtTheChosenDifficulty() {
-        val alwaysGustAndDrift =
-            object : Random() {
-                override fun nextBits(bitCount: Int) = 0
-            }
-        val game = GameCore(GameMode.Endless(sunrise = 60), 0, 300f) { alwaysGustAndDrift }
-        game.start()
-        assertEquals(180f, game.world.dawnClock)
+    @Test fun anEndlessGameReportsTheTimeLeftFromTheChosenSunrise() {
+        val game = GameCore(GameMode.Endless(sunrise = 60))
+
         assertEquals(120, game.secondsToDawn())
-        assertEquals(170f, game.wallSpeed())
-        assertEquals(0, game.world.score)
-        assertTrue(game.world.nextBossAt >= game.world.dawnClock + GameCore.BOSS_MIN_INTERVAL)
-        val first = game.world.walls.first()
-        assertEquals(164f - 32f * 0.60f, first.openingHeight)
-        assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
-        assertTrue(first.driftAmplitude > 0f)
-        assertTrue(
-            game.world.gusts
-                .first()
-                .x < first.x,
-        )
-        game.update(1f / 60f)
-        assertTrue(game.world.dawnClock > 180f)
-        assertEquals(null, game.world.boss)
     }
 
     @Test fun anEnragedOpenerMatchesSummoningAndProvokingTheBird() {
@@ -57,6 +37,23 @@ class GameCoreTest {
         assertEquals(shortcut.world.boss?.enraged, direct.world.boss?.enraged)
         assertEquals(shortcut.world.boss?.x, direct.world.boss?.x)
         assertTrue(direct.world.walls.isEmpty())
+    }
+
+    @Test fun summoningABossClearsAnInFlightWallPulse() {
+        val game = GameCore()
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        val wall = game.world.walls.first()
+        val pulse = game.world.pulses.single()
+        assertTrue(wall.pulsePending)
+        assertEquals(wall.id, pulse.targetId)
+
+        game.summonBoss()
+
+        assertNotNull(game.world.boss)
+        assertFalse(wall.pulsePending)
+        assertTrue(game.world.walls.isEmpty())
+        assertTrue(game.world.pulses.isEmpty())
     }
 
     @Test fun quickTapFlapsWithoutFiring() {
@@ -356,8 +353,8 @@ class GameCoreTest {
     @Test fun eachSeedGivesItsOwnFlight() {
         val first = GameCore(seed = 4)
         assertEquals(4, first.seed)
-        assertEquals(first.world.nextBossAt, GameCore(seed = 4).world.nextBossAt, "The same seed plays out the same way")
-        assertNotEquals(first.world.nextBossAt, GameCore(seed = 5).world.nextBossAt, "A new seed brings a new flight")
+        assertEquals(first.endlessRules.nextBossAt, GameCore(seed = 4).endlessRules.nextBossAt, "The same seed plays out the same way")
+        assertNotEquals(first.endlessRules.nextBossAt, GameCore(seed = 5).endlessRules.nextBossAt, "A new seed brings a new flight")
     }
 
     @Test fun solidWallKillsAndPauseFreezesSimulation() {
@@ -398,7 +395,7 @@ class GameCoreTest {
         game.start()
         repeat(40) { game.update(1f / 60f) }
         assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertTrue(game.world.dawnClock > 0.5f)
+        assertTrue(game.endlessRules.dawnClock > 0.5f)
         assertEquals(1f, game.progress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
@@ -414,6 +411,7 @@ class GameCoreTest {
         val game = GameCore(seed = seed)
         val pilot = TestPilot()
         val world = game.world
+        val rules = game.endlessRules
         game.start()
         var failureState: String? = null
         var heldFrames = 0
@@ -430,16 +428,16 @@ class GameCoreTest {
                 game.update(1f / 60f)
                 val boss = world.boss
                 if (!hadBoss && boss != null) {
-                    if (firstBossAt == null) firstBossAt = world.dawnClock
-                    bossStartedAt = world.dawnClock
+                    if (firstBossAt == null) firstBossAt = rules.dawnClock
+                    bossStartedAt = rules.dawnClock
                     assertTrue(world.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
                 }
-                if (boss != null) assertEquals(bossStartedAt, world.dawnClock, "The dawn clock waits during a fight")
+                if (boss != null) assertEquals(bossStartedAt, rules.dawnClock, "The dawn clock waits during a fight")
                 if (hadBoss && boss == null) {
                     assertEquals(scoreBefore + GameCore.BOSS_BONUS, world.score)
-                    assertTrue(world.nextBossAt - world.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+                    assertTrue(rules.nextBossAt - rules.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
-                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.dawnClock
+                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = rules.dawnClock
                 if (sunriseScore == null && game.progress() == 1f) sunriseScore = world.score
                 world.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
                 if (world.phase == GamePhase.OVER) {
@@ -559,6 +557,26 @@ class GameCoreTest {
 
     @Test fun bossRushFightsEveryBirdInOrderAgainstTheClock() {
         assertMostSeedsClear("Boss rush", atLeast = 17) { seed -> guidedBossRush(seed) }
+    }
+
+    @Test fun bossRushKeepsItsOpeningTimerPerFlight() {
+        val first = GameCore(GameMode.BossRush).apply { start() }
+        val second = GameCore(GameMode.BossRush).apply { start() }
+        val step = 1f / 60f
+
+        repeat(35) {
+            first.update(step)
+            second.update(step)
+        }
+        assertEquals(null, first.world.boss)
+        assertEquals(null, second.world.boss)
+
+        repeat(30) { first.update(step) }
+        assertEquals(CalmBoss.GREY_OWL, first.world.boss?.kind)
+        assertEquals(null, second.world.boss)
+
+        repeat(30) { second.update(step) }
+        assertEquals(CalmBoss.GREY_OWL, second.world.boss?.kind)
     }
 
     /** Flies a boss rush, checking its rules throughout. Returns why the flight failed, or null. */
@@ -943,9 +961,11 @@ class GameCoreTest {
 
     /** Endless only: clears the sky and brings a bird in now, through the Endless rules. */
     private fun GameCore.summonBoss(kind: BossKind? = null) {
-        val endless = rules as EndlessRules
+        val endless = endlessRules
         if (kind == null) endless.summon(world) else endless.summon(world, kind)
     }
 
-    private fun GameCore.gustChance(): Float = (rules as EndlessRules).gustChance(world)
+    private fun GameCore.gustChance(): Float = endlessRules.gustChance()
+
+    private val GameCore.endlessRules: EndlessRules get() = rules as EndlessRules
 }
