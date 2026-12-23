@@ -1,6 +1,5 @@
 package com.skywright.game
 
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -30,6 +29,35 @@ data class WallOpening(
     val top: Float,
     val bottom: Float,
 )
+
+/** Checks the moth circle against the solid part of a wall at its current position. */
+internal fun hitsWall(
+    mothY: Float,
+    wallX: Float,
+    opening: WallOpening?,
+): Boolean {
+    val right = wallX + GameCore.WALL_WIDTH
+    return if (opening == null) {
+        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, GameCore.BOTTOM)
+    } else {
+        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, opening.top) ||
+            circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, opening.bottom, right, GameCore.BOTTOM)
+    }
+}
+
+private fun circleRect(
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+): Boolean {
+    val dx = cx - cx.coerceIn(left, right)
+    val dy = cy - cy.coerceIn(top, bottom)
+    return dx * dx + dy * dy < radius * radius
+}
 
 /**
  * A paper wall. Clients read walls; only the core moves, opens and scores them,
@@ -187,6 +215,43 @@ class WindGust internal constructor(
 
     override fun toString(): String =
         "WindGust(x=$x, width=$width, direction=$direction, nextWallId=$nextWallId, strength=$strength, dispersing=$dispersing)"
+}
+
+/** Opposing drafts cancel before the combined push is limited to full wind strength. */
+internal fun windPushAt(
+    gusts: List<WindGust>,
+    x: Float,
+): Float = gusts.fold(0f) { push, gust -> push + gust.pushAt(x) }.coerceIn(-1f, 1f)
+
+internal data class MothMotion(
+    val pressTime: Float,
+    val gliding: Boolean,
+    val glideBoost: Float,
+    val vy: Float,
+)
+
+/** Advances the hold and flight velocity before this tick samples wind and moves the moth. */
+internal fun advanceMothMotion(
+    pressed: Boolean,
+    pressTime: Float,
+    gliding: Boolean,
+    glideBoost: Float,
+    vy: Float,
+    dt: Float,
+): MothMotion {
+    val nextPressTime = if (pressed && !gliding) pressTime + dt else pressTime
+    val startsGliding = pressed && !gliding && nextPressTime >= GameCore.HOLD_SECONDS
+    val nextGliding = gliding || startsGliding
+    val initialVy = if (startsGliding) max(vy, -105f) else vy
+    val nextBoost =
+        if (nextGliding) {
+            min(GameCore.GLIDE_BOOST_MAX, glideBoost + GameCore.GLIDE_BOOST_ACCEL * dt)
+        } else {
+            max(0f, glideBoost - GameCore.GLIDE_BOOST_DECEL * dt)
+        }
+    val gravity = if (nextGliding) GameCore.GLIDE_GRAVITY else GameCore.GRAVITY
+    val fallLimit = if (nextGliding) GameCore.GLIDE_FALL_LIMIT else 430f
+    return MothMotion(nextPressTime, nextGliding, nextBoost, min(fallLimit, initialVy + gravity * dt))
 }
 
 /**
@@ -359,29 +424,17 @@ class GameCore internal constructor(
         rules = rules.beforeStep(world.boss != null, dt)
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
-        if (world.moth.pressed && !world.moth.gliding) {
-            world.moth.pressTime += dt
-            if (world.moth.pressTime >= HOLD_SECONDS) {
-                world.moth.gliding = true
-                world.moth.vy = max(world.moth.vy, -105f)
-            }
-        }
-        world.moth.glideBoost =
-            if (world.moth.gliding) {
-                min(GLIDE_BOOST_MAX, world.moth.glideBoost + GLIDE_BOOST_ACCEL * dt)
-            } else {
-                max(0f, world.moth.glideBoost - GLIDE_BOOST_DECEL * dt)
-            }
-        world.moth.vy =
-            min(
-                if (world.moth.gliding) GLIDE_FALL_LIMIT else 430f,
-                world.moth.vy + (if (world.moth.gliding) GLIDE_GRAVITY else GRAVITY) * dt,
-            )
+        val moth = world.moth
+        val motion = advanceMothMotion(moth.pressed, moth.pressTime, moth.gliding, moth.glideBoost, moth.vy, dt)
+        moth.pressTime = motion.pressTime
+        moth.gliding = motion.gliding
+        moth.glideBoost = motion.glideBoost
+        moth.vy = motion.vy
         val speed = wallSpeed()
         val scroll = speed * dt
         // Sample halfway through the scroll so movement and the boss use the same wind for this tick.
         val sampleX = BIRD_X + scroll / 2f
-        val wind = world.gusts.fold(0f) { push, gust -> push + gust.pushAt(sampleX) }.coerceIn(-1f, 1f)
+        val wind = windPushAt(world.gusts, sampleX)
         world.moth.y += (world.moth.vy + wind * GUST_DRIFT) * dt
 
         world.distanceTravelled += scroll
@@ -417,7 +470,8 @@ class GameCore internal constructor(
 
         if (invincible) {
             world.moth.y = world.moth.y.coerceIn(TOP + BIRD_RADIUS, BOTTOM - BIRD_RADIUS)
-        } else if (world.moth.y - BIRD_RADIUS < TOP || world.moth.y + BIRD_RADIUS > BOTTOM || world.walls.any(::hitsWall) ||
+        } else if (moth.y - BIRD_RADIUS < TOP || moth.y + BIRD_RADIUS > BOTTOM ||
+            world.walls.any { hitsWall(moth.y, it.x, it.opening) } ||
             world.boss?.let { it.touches(BIRD_X, world.moth.y, BIRD_RADIUS) || it.shotHits(BIRD_X, world.moth.y, BIRD_RADIUS) } == true
         ) {
             cancelPress()
@@ -524,47 +578,22 @@ class GameCore internal constructor(
         }
         // Pulses reach their targets before walls can leave the screen.
         val wall = world.walls.first { it.id == pulse.targetId }
-        if (pulse.x >= wall.x) {
-            if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
-                val center = wall.weakCenter
-                if (abs(pulse.y - center) <= wall.weakHalfHeight) {
-                    wall.cut(center)
-                    burst(wall.x, center)
-                    world.recordEvent(GameEvent.OPEN)
-                } else {
-                    wall.missAge = 0.42f
-                    burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
-                    world.recordEvent(GameEvent.MISS)
-                }
+        val result = resolveWallPulse(pulse.x, pulse.y, wall.x, wall.gapCenter != null, wall.weakCenter, wall.weakHalfHeight)
+        when (result) {
+            WallPulseResult.InFlight -> return
+            is WallPulseResult.Cut -> {
+                wall.cut(result.center)
+                burst(wall.x, result.center)
+                world.recordEvent(GameEvent.OPEN)
             }
-            world.removePulse(pulse)
+            WallPulseResult.Miss -> {
+                wall.missAge = 0.42f
+                burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                world.recordEvent(GameEvent.MISS)
+            }
+            WallPulseResult.Spent -> Unit
         }
-    }
-
-    private fun hitsWall(wall: Wall): Boolean {
-        val left = wall.x
-        val right = wall.x + WALL_WIDTH
-        val opening = wall.opening
-        return if (opening == null) {
-            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, BOTTOM)
-        } else {
-            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, opening.top) ||
-                circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, opening.bottom, right, BOTTOM)
-        }
-    }
-
-    private fun circleRect(
-        cx: Float,
-        cy: Float,
-        radius: Float,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-    ): Boolean {
-        val dx = cx - cx.coerceIn(left, right)
-        val dy = cy - cy.coerceIn(top, bottom)
-        return dx * dx + dy * dy < radius * radius
+        world.removePulse(pulse)
     }
 
     private fun burst(
