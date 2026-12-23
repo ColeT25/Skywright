@@ -1,7 +1,6 @@
 package com.skywright.game.web
 
-import com.skywright.game.BossFight
-import com.skywright.game.GameCore
+import com.skywright.game.FlightFrame
 import com.skywright.game.GameMode
 import kotlin.math.sin
 
@@ -11,17 +10,17 @@ import kotlin.math.sin
  */
 internal object Sunrise {
     /** 0 at the start of a flight, 1 when it is won or Endless reaches dawn. */
-    fun progress(core: GameCore): Float {
-        val level = (core.mode as? GameMode.Level)?.level ?: return core.progress()
+    fun progress(frame: FlightFrame): Float {
+        val level = (frame.mode as? GameMode.Level)?.level ?: return frame.progress
         val milestones = level.wallCount + (level.boss?.health ?: 0)
-        if (core.world.score < level.wallCount) return core.campaignWallProgress() / milestones
+        if (frame.score < level.wallCount) return frame.campaignWallProgress / milestones
 
-        val boss = core.world.boss ?: return core.progress()
-        if (boss.damage == 0) return core.progress()
+        val boss = frame.boss ?: return frame.progress
+        if (boss.damage == 0) return frame.progress
         // The hit flash ticks with the fight, including during the defeated bird's fall.
-        val t = 1f - boss.hitFlash / BossFight.HIT_FLASH
+        val t = 1f - boss.hitFlash
         val easedHit = t * t * (3f - 2f * t)
-        return (core.world.score + boss.damage - 1 + easedHit) / milestones
+        return (frame.score + boss.damage - 1 + easedHit) / milestones
     }
 
     fun sunX(progress: Float): Float = 286f - 30f * sin(progress * 1.570796f)

@@ -287,8 +287,7 @@ class AgentCliTest {
     }
 
     @Test fun draftsDriftingBandsAndOpeningsAppearInTheState() {
-        val windy = AgentRun(RunSetup("1-3", turnTicks = 0))
-        windy.core.invincible = true
+        val windy = AgentRun(RunSetup("1-3", turnTicks = 0), invincible = true)
         var sawDraft = false
         while (!sawDraft && windy.tick < 1200) {
             windy.perform(Command.Wait(10))
@@ -296,8 +295,7 @@ class AgentCliTest {
         }
         assertTrue(sawDraft)
 
-        val drifting = AgentRun(RunSetup("3-1", turnTicks = 0))
-        drifting.core.invincible = true
+        val drifting = AgentRun(RunSetup("3-1", turnTicks = 0), invincible = true)
         var bandVy: Any? = null
         while (bandVy == null && drifting.tick < 1200) {
             drifting.perform(Command.Wait(10))
@@ -314,8 +312,8 @@ class AgentCliTest {
     }
 
     @Test fun volleyWarningsShowTheOpeningAndLanes() {
-        val run = AgentRun(RunSetup(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.NIGHT_RAVEN)), turnTicks = 0))
-        run.core.invincible = true
+        val setup = RunSetup(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.NIGHT_RAVEN)), turnTicks = 0)
+        val run = AgentRun(setup, invincible = true)
         var volley: dynamic = null
         while (volley == null && run.tick < 3600) {
             run.perform(Command.Wait(5))
@@ -328,13 +326,17 @@ class AgentCliTest {
     }
 
     @Test fun bossWarningsAppearInTheState() {
-        val run = AgentRun(RunSetup("rush", turnTicks = 0))
-        run.core.invincible = true
+        val run = AgentRun(RunSetup("rush", turnTicks = 0), invincible = true)
         var sawDiveLane = false
         var sawCharge = false
         // Twenty seconds covers the owl's arrival, a dive, and a blast.
         repeat(400) {
-            if (run.core.world.moth.y > 360f) run.perform(Command.Flap)
+            if (run.core
+                    .frame()
+                    .moth.y > 360f
+            ) {
+                run.perform(Command.Flap)
+            }
             run.perform(Command.Wait(3))
             val state = JSON.parse<dynamic>(observe(run))
             if (state.boss?.diveLane != null) sawDiveLane = true

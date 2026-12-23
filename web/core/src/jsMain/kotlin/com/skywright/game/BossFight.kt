@@ -10,25 +10,19 @@ import kotlin.math.sqrt
 enum class BossMove { SWOOP, BLAST, VOLLEY }
 
 /**
- * How a bird looks and fights. Size and speed are tuned separately: the owl
- * is large and slow, the kestrel small and fast, and the raven large and fast.
- * [hitTightness] shrinks the hitbox relative to the body, so a big bird can
- * still be hard to hit. Each entry in [combos] is performed back to back
- * before the bird hovers again.
+ * How a bird fights. [hitTightness] scales the hitbox relative to the body.
+ * Each entry in [combos] is performed back to back before the bird hovers again.
  */
-class BossTuning(
-    val title: String,
-    val health: Int,
-    val scale: Float,
-    internal val hoverSeconds: Float,
-    internal val telegraphSeconds: Float,
-    internal val swoopSpeed: Float,
-    internal val swoopsPerCycle: Int,
-    internal val bobAmplitude: Float,
-    internal val combos: List<List<BossMove>>,
-    internal val hitTightness: Float = 1f,
+internal class BossTuning(
+    val hoverSeconds: Float,
+    val telegraphSeconds: Float,
+    val swoopSpeed: Float,
+    val swoopsPerCycle: Int,
+    val bobAmplitude: Float,
+    val combos: List<List<BossMove>>,
+    val hitTightness: Float = 1f,
     /** The Night Raven stirs up a draft each time it settles. */
-    internal val raisesWind: Boolean = false,
+    val raisesWind: Boolean = false,
 )
 
 /**
@@ -46,11 +40,9 @@ sealed interface BossKind {
 
     /** The bird's place in the escalation order, from 0. */
     val rank: Int
-    val tuning: BossTuning
-
-    val title: String get() = tuning.title
-    val health: Int get() = tuning.health
-    val scale: Float get() = tuning.scale
+    val title: String
+    val health: Int
+    val scale: Float
 
     companion object {
         /** Every bird, in escalation order. */
@@ -65,22 +57,26 @@ sealed interface BossKind {
 enum class CalmBoss(
     override val id: String,
     override val rank: Int,
-    override val tuning: BossTuning,
+    override val title: String,
+    override val health: Int,
+    override val scale: Float,
+    internal val tuning: BossTuning,
 ) : BossKind {
     GREY_OWL(
         id = "owl",
         rank = 0,
-        BossTuning(
-            "Grey Owl",
-            3,
-            1.4f,
-            2.8f,
-            1.1f,
-            420f,
-            1,
-            60f,
-            listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
-        ),
+        title = "Grey Owl",
+        health = 3,
+        scale = 1.4f,
+        tuning =
+            BossTuning(
+                2.8f,
+                1.1f,
+                420f,
+                1,
+                60f,
+                listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+            ),
     ),
 }
 
@@ -88,69 +84,75 @@ enum class CalmBoss(
 enum class EnrageableBoss(
     override val id: String,
     override val rank: Int,
-    val enrageAt: Int,
-    override val tuning: BossTuning,
+    override val title: String,
+    override val health: Int,
+    override val scale: Float,
+    internal val enrageAt: Int,
+    internal val tuning: BossTuning,
     internal val gauntlet: List<LevelWall> = emptyList(),
 ) : BossKind {
     KESTREL(
         id = "kestrel",
         rank = 1,
+        title = "Kestrel",
+        health = 4,
+        scale = 0.85f,
         enrageAt = 1,
-        BossTuning(
-            "Kestrel",
-            4,
-            0.85f,
-            2.2f,
-            0.8f,
-            620f,
-            2,
-            110f,
-            listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
-        ),
+        tuning =
+            BossTuning(
+                2.2f,
+                0.8f,
+                620f,
+                2,
+                110f,
+                listOf(listOf(BossMove.SWOOP), listOf(BossMove.BLAST)),
+            ),
     ),
     NIGHT_RAVEN(
         id = "raven",
         rank = 2,
+        title = "Night Raven",
+        health = 5,
+        scale = 1.15f,
         enrageAt = 2,
-        BossTuning(
-            "Night Raven",
-            5,
-            1.15f,
-            1.5f,
-            0.7f,
-            680f,
-            2,
-            120f,
-            // A dive never follows a volley: the moth would still be pinned in the opening.
-            listOf(
-                listOf(BossMove.SWOOP, BossMove.BLAST),
-                listOf(BossMove.SWOOP, BossMove.VOLLEY),
-                listOf(BossMove.BLAST, BossMove.VOLLEY),
+        tuning =
+            BossTuning(
+                1.5f,
+                0.7f,
+                680f,
+                2,
+                120f,
+                // A dive never follows a volley: the moth would still be pinned in the opening.
+                listOf(
+                    listOf(BossMove.SWOOP, BossMove.BLAST),
+                    listOf(BossMove.SWOOP, BossMove.VOLLEY),
+                    listOf(BossMove.BLAST, BossMove.VOLLEY),
+                ),
+                hitTightness = 0.75f,
+                raisesWind = true,
             ),
-            hitTightness = 0.75f,
-            raisesWind = true,
-        ),
     ),
     STORM_CROW(
         id = "crow",
         rank = 3,
+        title = "Storm Crow",
+        health = 7,
+        scale = 1.15f,
         enrageAt = 4,
-        BossTuning(
-            "Storm Crow",
-            7,
-            1.15f,
-            2.1f,
-            0.8f,
-            640f,
-            2,
-            105f,
-            listOf(
-                listOf(BossMove.SWOOP),
-                listOf(BossMove.BLAST),
-                listOf(BossMove.VOLLEY),
+        tuning =
+            BossTuning(
+                2.1f,
+                0.8f,
+                640f,
+                2,
+                105f,
+                listOf(
+                    listOf(BossMove.SWOOP),
+                    listOf(BossMove.BLAST),
+                    listOf(BossMove.VOLLEY),
+                ),
+                hitTightness = 0.8f,
             ),
-            hitTightness = 0.8f,
-        ),
         gauntlet =
             listOf(
                 LevelWall(320f, 350f),
@@ -185,7 +187,7 @@ enum class BossState {
  * toward where the moth was when it fired. Volley blasts fan out from the beak
  * and level off at [laneY].
  */
-class BossShot internal constructor(
+internal class BossShot(
     x: Float,
     y: Float,
     val vx: Float,
@@ -227,7 +229,7 @@ class BossShot internal constructor(
  * Only [GameCore] creates and drives a fight. The bird reports what it does
  * through [emit], which the core supplies, so it never sees how events are kept.
  */
-class BossFight internal constructor(
+internal class BossFight(
     val kind: BossKind,
     private val emit: (GameEvent) -> Unit,
 ) {
@@ -265,7 +267,11 @@ class BossFight internal constructor(
         const val BEAK_Y = -3f
     }
 
-    private val tuning = kind.tuning
+    private val tuning =
+        when (kind) {
+            is CalmBoss -> kind.tuning
+            is EnrageableBoss -> kind.tuning
+        }
 
     /** The health at which this bird becomes enraged, or null if it never does. */
     private val enrageAt = (kind as? EnrageableBoss)?.enrageAt

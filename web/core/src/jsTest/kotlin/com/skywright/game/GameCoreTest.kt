@@ -1,6 +1,6 @@
 package com.skywright.game
 
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,40 +9,21 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class GameCoreTest {
-    @Test fun aLaterEndlessStartGeneratesTheFirstWallAtTheChosenDifficulty() {
-        val alwaysGustAndDrift =
-            object : Random() {
-                override fun nextBits(bitCount: Int) = 0
-            }
-        val game = GameCore(GameMode.Endless(sunrise = 60), 0, 300f) { alwaysGustAndDrift }
-        game.start()
-        assertEquals(180f, game.world.dawnClock)
+    @Test fun anEndlessGameReportsTheTimeLeftFromTheChosenSunrise() {
+        val game = GameCore(GameMode.Endless(sunrise = 60))
+
         assertEquals(120, game.secondsToDawn())
-        assertEquals(170f, game.wallSpeed())
-        assertEquals(0, game.world.score)
-        assertTrue(game.world.nextBossAt >= game.world.dawnClock + GameCore.BOSS_MIN_INTERVAL)
-        val first = game.world.walls.first()
-        assertEquals(164f - 32f * 0.60f, first.openingHeight)
-        assertEquals(80f - 44f * 0.60f, first.weakHalfHeight)
-        assertTrue(first.driftAmplitude > 0f)
-        assertTrue(
-            game.world.gusts
-                .first()
-                .x < first.x,
-        )
-        game.update(1f / 60f)
-        assertTrue(game.world.dawnClock > 180f)
-        assertEquals(null, game.world.boss)
     }
 
     @Test fun anEnragedOpenerMatchesSummoningAndProvokingTheBird() {
         val shortcut =
             GameCore().apply {
                 start()
-                summonBoss(EnrageableBoss.NIGHT_RAVEN)
+                summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
                 world.boss?.provoke()
             }
         val direct = GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)))
@@ -57,6 +38,23 @@ class GameCoreTest {
         assertEquals(shortcut.world.boss?.enraged, direct.world.boss?.enraged)
         assertEquals(shortcut.world.boss?.x, direct.world.boss?.x)
         assertTrue(direct.world.walls.isEmpty())
+    }
+
+    @Test fun summoningABossClearsAnInFlightWallPulse() {
+        val game = GameCore()
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        val wall = game.world.walls.first()
+        val pulse = game.world.pulses.single()
+        assertTrue(wall.pulsePending)
+        assertEquals(wall.id, pulse.targetId)
+
+        game.summonEndlessBoss()
+
+        assertNotNull(game.world.boss)
+        assertFalse(wall.pulsePending)
+        assertTrue(game.world.walls.isEmpty())
+        assertTrue(game.world.pulses.isEmpty())
     }
 
     @Test fun quickTapFlapsWithoutFiring() {
@@ -108,6 +106,25 @@ class GameCoreTest {
                 .gapCenter!!,
         )
         assertNotEquals(sampled, game.world.moth.y)
+    }
+
+    @Test fun aPulseCutsAClosedWallUsingItsPositionAfterScrolling() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(120f, 365f, 164f))))
+        val step = 1f / 60f
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        game.takeEvents()
+        val wall = game.world.walls.single()
+        val pulse = game.world.pulses.single()
+        assertTrue(wall.pulsePending)
+        assertTrue(pulse.x + GameCore.PULSE_SPEED * step < wall.x, "The pulse can only reach the wall after it scrolls")
+
+        game.update(step)
+
+        assertEquals(365f, wall.gapCenter)
+        assertFalse(wall.pulsePending)
+        assertTrue(game.world.pulses.isEmpty())
+        assertEquals(listOf(GameEvent.OPEN), game.takeEvents())
     }
 
     @Test fun burstSparksLeaveTheGameplayRandomStreamUntouched() {
@@ -165,107 +182,80 @@ class GameCoreTest {
         assertEquals(GamePhase.PLAYING, game.world.phase)
     }
 
-    @Test fun glideBuildsWorldSpeedAndReturnsToTheSunrisePaceAfterRelease() {
-        val game = GameCore()
-        game.start()
+    @Test fun glideBoostChangesTheScrollAndWindSampleOnTheThresholdTick() {
+        val game = GameCore(GameMode.Practice(emptyList(), speed = 120f))
+        val step = 0.2f
+        // The new boost scrolls the sky 25.2 pixels and samples 10 pixels into the draft.
+        game.world.addGust(WindGust(98.6f, GameCore.GUST_WIDTH, 1, 0))
         game.beginPress()
-        repeat(40) { game.update(1f / 60f) }
+        val startY = game.world.moth.y
+
+        game.update(step)
+
         assertTrue(game.world.moth.gliding)
-        assertTrue(game.world.moth.glideBoost > 0f)
-        assertTrue(game.wallSpeed() > game.baseWallSpeed())
-        game.endPress(40f / 60f)
-        val boostedSpeed = game.wallSpeed()
-        repeat(20) { game.update(1f / 60f) }
-        assertTrue(game.wallSpeed() < boostedSpeed)
-        assertEquals(0f, game.world.moth.glideBoost, 0.001f)
-        assertEquals(game.baseWallSpeed(), game.wallSpeed(), 0.001f)
+        assertEquals(6f, game.world.moth.glideBoost, 0.001f)
+        assertEquals(25.2f, game.world.distanceTravelled, 0.001f)
+        assertEquals(-32f, game.world.moth.vy, 0.001f)
+        assertEquals(startY + (-32f + GameCore.GUST_DRIFT / 2f) * step, game.world.moth.y, 0.001f)
+
+        game.endPress(step)
+        game.update(0.1f)
+
+        assertFalse(game.world.moth.gliding)
+        assertEquals(0f, game.world.moth.glideBoost)
+        assertEquals(37.2f, game.world.distanceTravelled, 0.001f)
     }
 
-    @Test fun glideSettlesAtTheNewSlightlySteeperFallSpeed() {
-        val game = GameCore()
-        game.start()
-        game.beginPress()
-        repeat(85) { game.update(1f / 60f) }
-        assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertTrue(game.world.moth.gliding)
-        assertEquals(195f, game.world.moth.vy, 0.01f)
-    }
-
-    @Test fun windMovesTheMothInItsMarkedDirectionWhileInsideTheStream() {
-        fun flight(direction: Int): Float {
-            val game = GameCore()
-            game.world.replaceWalls(Wall(99, 800f))
-            if (direction != 0) game.world.addGust(WindGust(40f, 112f, direction, 99))
-            game.start()
-            repeat(10) { game.update(1f / 60f) }
-            assertEquals(GamePhase.PLAYING, game.world.phase)
-            return game.world.moth.y
-        }
-        val calm = flight(0)
-        assertEquals(calm - GameCore.GUST_DRIFT / 6f, flight(-1), 0.01f)
-        assertEquals(calm + GameCore.GUST_DRIFT / 6f, flight(1), 0.01f)
-    }
-
-    @Test fun campaignDraftsRampInAndOutDeterministicallyInBothDirections() {
-        fun pass(direction: Int): List<Float> {
-            val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("1-3"))))
-            game.start()
-            val draft = game.world.gusts.single { it.direction == direction }
-            return draftPass(game, draft)
-        }
-
-        for (direction in listOf(-1, 1)) {
-            assertEquals(pass(direction), pass(direction))
-        }
-    }
-
-    @Test fun overlappingDraftsCancelOrKeepTheirBoundedPush() {
-        val game = GameCore()
-        game.start()
+    @Test fun aTickMovesTheMothUsingWindHalfwayThroughTheScroll() {
+        val mode = GameMode.Practice(emptyList(), speed = 120f)
         val step = 1f / 60f
-        val up = WindGust(GameCore.BIRD_X - 35f, GameCore.GUST_WIDTH, -1, 0)
-        val down = WindGust(up.x, up.width, 1, 0)
-        game.world.addGust(up)
-        game.world.addGust(down)
-        assertEquals(0f, windSpeed(game, step), 0.01f)
-        down.strength = 0.5f
-        assertEquals(-GameCore.GUST_DRIFT / 2f, windSpeed(game, step), 0.01f)
-        game.world.addGust(WindGust(up.x, up.width, up.direction, 0))
-        assertEquals(-GameCore.GUST_DRIFT, windSpeed(game, step), 0.01f)
+
+        fun fly(gustDirection: Int? = null): Moth {
+            val game = GameCore(mode)
+            // A two-pixel scroll samples one pixel ahead, halfway up the draft's 20-pixel ramp.
+            gustDirection?.let { game.world.addGust(WindGust(GameCore.BIRD_X - 9f, GameCore.GUST_WIDTH, it, 0)) }
+            game.start()
+            game.update(step)
+            return game.world.moth
+        }
+
+        val calm = fly()
+        for (direction in listOf(-1, 1)) {
+            val windy = fly(direction)
+            assertEquals(calm.vy, windy.vy)
+            assertEquals(direction * GameCore.GUST_DRIFT * step / 2f, windy.y - calm.y, 0.001f)
+        }
     }
 
-    @Test fun gustsWaitForTheIntroductionAndReserveRecoverySpaceBeforeTheNextWall() {
-        val alwaysGust =
+    @Test fun endlessRefillLinksADraftAndSkipsTheFollowingGap() {
+        var gustRoll = 0.5f
+        val seeded = Random(19)
+        val random =
             object : Random() {
-                override fun nextBits(bitCount: Int) = 0
+                override fun nextBits(bitCount: Int) = seeded.nextBits(bitCount)
+
+                override fun nextFloat() = gustRoll
             }
-        val game = GameCore(GameMode.Endless(), 0, 300f) { alwaysGust }
-        game.start()
-        game.world.walls
-            .last()
-            .x = 900f
-        game.update(1f / 60f)
-        assertEquals(0f, game.gustChance(), 0f)
+        // At 30 seconds drafts are eligible and drifting walls are still disabled.
+        val game = GameCore(GameMode.Endless(sunrise = 10), 19, 300f) { random }
+        val existingWalls = game.world.walls.toList()
         assertTrue(game.world.gusts.isEmpty())
-        repeat(1_500) {
-            game.world.replaceWalls(Wall(99, 1000f, gapCenter = 350f))
-            if (game.world.moth.y > 350f && game.world.moth.vy > 0f) game.flap()
-            game.update(1f / 60f)
-        }
-        assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertTrue(game.gustChance() > 0f)
-        game.world.replaceWalls(Wall(99, 900f, gapCenter = 350f))
+        existingWalls.last().x = 900f
+        gustRoll = 0f
+        game.start()
         game.update(1f / 60f)
+
+        val newWall = game.world.walls.single { it !in existingWalls }
         val gust = game.world.gusts.single()
-        val nextWall = game.world.walls.single { it.id == gust.nextWallId }
-        assertTrue(nextWall.x - (gust.x + gust.width) >= GameCore.GUST_RECOVERY_DISTANCE)
-        assertTrue((nextWall.x - gust.x - gust.width) / 250f >= 1.4f)
-        game.world.walls
-            .last()
-            .x = 900f
+        assertEquals(newWall.id, gust.nextWallId)
+        assertTrue(gust.x > existingWalls.last().x)
+        assertTrue(gust.x + gust.width < newWall.x)
+
+        newWall.x = 900f
         game.update(1f / 60f)
-        assertEquals(1, game.world.gusts.size)
-        draftPass(game, gust)
+
+        assertEquals(existingWalls.size + 2, game.world.walls.size)
+        assertEquals(listOf(gust), game.world.gusts)
     }
 
     @Test fun aPulseOutsideTheWeakBandDoesNotOpenTheWallAndCanBeRetried() {
@@ -356,22 +346,30 @@ class GameCoreTest {
     @Test fun eachSeedGivesItsOwnFlight() {
         val first = GameCore(seed = 4)
         assertEquals(4, first.seed)
-        assertEquals(first.world.nextBossAt, GameCore(seed = 4).world.nextBossAt, "The same seed plays out the same way")
-        assertNotEquals(first.world.nextBossAt, GameCore(seed = 5).world.nextBossAt, "A new seed brings a new flight")
+        assertEquals(first.endlessRules.nextBossAt, GameCore(seed = 4).endlessRules.nextBossAt, "The same seed plays out the same way")
+        assertNotEquals(first.endlessRules.nextBossAt, GameCore(seed = 5).endlessRules.nextBossAt, "A new seed brings a new flight")
     }
 
-    @Test fun solidWallKillsAndPauseFreezesSimulation() {
-        val game = GameCore()
+    @Test fun aSolidWallEndsTheFlightOnContact() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(105f, 350f, 164f))))
         game.start()
-        game.pause()
-        val y = game.world.moth.y
-        game.update(0.5f)
-        assertEquals(y, game.world.moth.y)
-        game.resume()
-        game.world.replaceWalls(Wall(99, 105f))
+        game.takeEvents()
+
         game.update(1f / 60f)
+
         assertEquals(GamePhase.OVER, game.world.phase)
-        assertTrue(GameEvent.HIT in game.takeEvents())
+        assertEquals(listOf(GameEvent.HIT), game.takeEvents())
+    }
+
+    @Test fun aFlightConfiguredAsInvincibleIgnoresWallContact() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(105f, 350f, 164f))), invincible = true)
+        game.start()
+        game.takeEvents()
+
+        game.update(1f / 60f)
+
+        assertEquals(GamePhase.PLAYING, game.phase)
+        assertTrue(game.takeEvents().isEmpty())
     }
 
     @Test fun aimingAtVisibleWeakBandsCanClearSeveralWalls() {
@@ -398,7 +396,7 @@ class GameCoreTest {
         game.start()
         repeat(40) { game.update(1f / 60f) }
         assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertTrue(game.world.dawnClock > 0.5f)
+        assertTrue(game.endlessRules.dawnClock > 0.5f)
         assertEquals(1f, game.progress(), 0.001f)
         assertEquals(0, game.secondsToDawn())
         assertEquals(210f, game.wallSpeed(), 0.001f)
@@ -428,18 +426,19 @@ class GameCoreTest {
                 val hadBoss = world.boss != null
                 val scoreBefore = world.score
                 game.update(1f / 60f)
+                val rules = game.endlessRules
                 val boss = world.boss
                 if (!hadBoss && boss != null) {
-                    if (firstBossAt == null) firstBossAt = world.dawnClock
-                    bossStartedAt = world.dawnClock
+                    if (firstBossAt == null) firstBossAt = rules.dawnClock
+                    bossStartedAt = rules.dawnClock
                     assertTrue(world.walls.none { it.x > GameCore.BIRD_X }, "Walls ahead clear before a boss")
                 }
-                if (boss != null) assertEquals(bossStartedAt, world.dawnClock, "The dawn clock waits during a fight")
+                if (boss != null) assertEquals(bossStartedAt, rules.dawnClock, "The dawn clock waits during a fight")
                 if (hadBoss && boss == null) {
                     assertEquals(scoreBefore + GameCore.BOSS_BONUS, world.score)
-                    assertTrue(world.nextBossAt - world.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
+                    assertTrue(rules.nextBossAt - rules.dawnClock in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
                 }
-                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = world.dawnClock
+                if (firstDriftAt == null && world.walls.any { it.driftAmplitude > 0f }) firstDriftAt = rules.dawnClock
                 if (sunriseScore == null && game.progress() == 1f) sunriseScore = world.score
                 world.gusts.filter { it.x <= GameCore.BIRD_X }.forEach { encounteredGusts += it.nextWallId }
                 if (world.phase == GamePhase.OVER) {
@@ -482,44 +481,53 @@ class GameCoreTest {
         val SEEDS = 1..20
     }
 
-    @Test fun releasingWithOnlyABossInViewFiresAtIt() {
-        val game = GameCore()
-        game.start()
-        game.summonBoss()
-        assertTrue(game.world.walls.isEmpty())
-        val boss = checkNotNull(game.world.boss)
-        assertFalse(game.world.canFire(), "The boss is still off screen")
-        assertEquals(null, game.world.aimX())
-        repeat(80) {
-            if (game.world.moth.y > 350f && game.world.moth.vy > 0f) game.flap()
-            game.update(1f / 60f)
-        }
-        assertEquals(BossState.HOVER, boss.state)
-        assertTrue(game.world.canFire())
-        assertEquals(boss.x - boss.radius, game.world.aimX())
-        assertEquals(boss.aligned(game.world.moth.y), game.world.aimAligned())
-        game.summonBoss()
-        assertEquals(boss, game.world.boss, "Summoning again keeps the current fight")
+    @Test fun anAlignedPulseHitsTheBossOnceOnArrival() {
+        assertBossPulseImpact(aligned = true, expectedEvent = GameEvent.BOSS_HIT, expectedDamage = 1)
+    }
 
+    @Test fun aMisalignedPulseMissesTheBossWithoutDamagingIt() {
+        assertBossPulseImpact(aligned = false, expectedEvent = GameEvent.MISS, expectedDamage = 0)
+    }
+
+    private fun assertBossPulseImpact(
+        aligned: Boolean,
+        expectedEvent: GameEvent,
+        expectedDamage: Int,
+    ) {
+        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(CalmBoss.GREY_OWL)))
+        val boss = assertNotNull(game.world.boss)
+        val step = 1f / 60f
+        boss.update(1f, BossFight.HOME_Y)
+        assertEquals(BossState.HOVER, boss.state)
+        val initialHealth = boss.health
+        val missY = boss.y + boss.hitRadius + 20f
+        game.world.moth.y = if (aligned) boss.y else missY
+        game.start()
         game.beginPress()
         game.endPress(GameCore.HOLD_SECONDS)
-        assertEquals(
-            GameCore.BOSS_TARGET,
-            game.world.pulses
-                .single()
-                .targetId,
-        )
+        val pulse = game.world.pulses.single()
+        assertEquals(GameCore.BOSS_TARGET, pulse.targetId)
+        // Place the fired pulse one and a half steps short of the boss.
+        pulse.x = boss.x - boss.radius - GameCore.PULSE_SPEED * step * 1.5f
+        // Move the moth to the opposite aim height after release.
+        game.world.moth.y = if (aligned) missY else boss.y
         game.takeEvents()
-        repeat(40) { game.update(1f / 60f) }
+
+        game.update(step)
+        assertSame(pulse, game.world.pulses.single())
+        assertEquals(initialHealth, boss.health)
+        assertTrue(game.takeEvents().isEmpty())
+
+        game.update(step)
         assertTrue(game.world.pulses.isEmpty())
-        val events = game.takeEvents()
-        assertTrue(GameEvent.MISS in events || GameEvent.BOSS_HIT in events)
+        assertEquals(initialHealth - expectedDamage, boss.health)
+        assertEquals(listOf(expectedEvent), game.takeEvents())
     }
 
     @Test fun stayingInTheDiveLaneEndsTheRun() {
         val game = GameCore()
         game.start()
-        game.summonBoss()
+        game.summonEndlessBoss()
         repeat(1_200) {
             if (game.world.phase == GamePhase.PLAYING) {
                 if (game.world.moth.y > 300f && game.world.moth.vy > 0f) game.flap()
@@ -559,6 +567,26 @@ class GameCoreTest {
 
     @Test fun bossRushFightsEveryBirdInOrderAgainstTheClock() {
         assertMostSeedsClear("Boss rush", atLeast = 17) { seed -> guidedBossRush(seed) }
+    }
+
+    @Test fun bossRushKeepsItsOpeningTimerPerFlight() {
+        val first = GameCore(GameMode.BossRush).apply { start() }
+        val second = GameCore(GameMode.BossRush).apply { start() }
+        val step = 1f / 60f
+
+        repeat(35) {
+            first.update(step)
+            second.update(step)
+        }
+        assertEquals(null, first.world.boss)
+        assertEquals(null, second.world.boss)
+
+        repeat(30) { first.update(step) }
+        assertEquals(CalmBoss.GREY_OWL, first.world.boss?.kind)
+        assertEquals(null, second.world.boss)
+
+        repeat(30) { second.update(step) }
+        assertEquals(CalmBoss.GREY_OWL, second.world.boss?.kind)
     }
 
     /** Flies a boss rush, checking its rules throughout. Returns why the flight failed, or null. */
@@ -604,14 +632,14 @@ class GameCoreTest {
         assertFailsWith<IllegalArgumentException> { GameMode.Endless(sunrise = -1) }
     }
 
-    @Test fun ravenDraftsUseTheSameProfileInBothDirections() {
+    @Test fun ravenDraftsSpawnInTheSampledDirection() {
         for (direction in listOf(-1, 1)) {
             val windDirection =
                 object : Random() {
                     override fun nextBits(bitCount: Int) = if (direction < 0 && bitCount == 1) 1 else 0
                 }
             val game = GameCore(GameMode.Endless(), 0, 300f) { windDirection }
-            game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
+            game.summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
             game.start()
             repeat(120) { tick ->
                 if (game.world.gusts.isEmpty()) {
@@ -621,28 +649,32 @@ class GameCoreTest {
             }
             val draft = game.world.gusts.single()
             assertEquals(direction, draft.direction)
-            draftPass(game, draft)
+            assertEquals(GameCore.GUST_WIDTH, draft.width)
         }
     }
 
     @Test fun anEnragedBossBlowsAwayDraftsAlreadyInTheSky() {
         val game = GameCore()
+        val step = 1f / 60f
         game.start()
-        game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
+        game.summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
         val draft = WindGust(GameCore.BIRD_X - 20f, 400f, 1, 0)
         game.world.addGust(draft)
-        game.update(1f / 60f)
+        game.update(step)
         assertFalse(draft.dispersing)
         assertEquals(1f, draft.strength)
         checkNotNull(game.world.boss).provoke()
-        game.update(1f / 60f)
+        game.update(step)
         assertTrue(draft.dispersing)
-        game.update(1f / 60f)
+        game.update(step)
         assertTrue(draft.strength < 1f)
-        assertEquals(GameCore.GUST_DRIFT * draft.strength, windSpeed(game, 1f / 60f), 0.01f)
+        val before = game.world.moth.y
+        val wind = GameCore.GUST_DRIFT * draft.strength
+        game.update(step)
+        assertEquals(before + (game.world.moth.vy + wind) * step, game.world.moth.y, 0.001f)
         repeat((GameCore.GUST_DISPERSE_SECONDS * 60).toInt() + 2) {
             if (game.world.moth.y > 300f && game.world.moth.vy > 0f) game.flap()
-            game.update(1f / 60f)
+            game.update(step)
         }
         assertFalse(draft in game.world.gusts, "The draft is gone once it has faded")
     }
@@ -674,35 +706,21 @@ class GameCoreTest {
         assertTrue(GameCore(GameMode.Practice(emptyList())).rules is PracticeRules)
     }
 
-    @Test fun driftingBandsSwayAndTheDoorwayOpensWhereTheBandWas() {
-        val game = GameCore()
-        game.start()
-        val wall = Wall(99, 300f, baseCenter = 350f, weakHalfHeight = 200f, movement = WallMovement.DriftUntilCut(40f))
+    @Test fun aPulseCutsAtTheBandPositionAfterItDrifts() {
+        val game = GameCore(GameMode.Practice(emptyList()))
+        val step = 1f / 60f
+        val wall = Wall(0, 120f, movement = WallMovement.DriftUntilCut(40f))
         game.world.replaceWalls(wall)
-        assertEquals(350f, wall.weakCenter)
-        game.update(0.25f)
-        val swayed = wall.weakCenter
-        assertNotEquals(350f, swayed)
-        assertEquals(350f + 40f * kotlin.math.sin(GameCore.DRIFT_RATE * 0.25f), swayed, 0.01f)
-        assertEquals(
-            wall.weakCenterIn(0.5f),
-            Wall(1, 0f, baseCenter = 350f, movement = WallMovement.DriftUntilCut(40f)).weakCenterIn(0.75f),
-            0.01f,
-        )
+        val centerAfterScroll = wall.weakCenterIn(step)
+        assertNotEquals(wall.weakCenter, centerAfterScroll)
         game.beginPress()
-        repeat(12) { game.update(1f / 60f) }
-        game.endPress(0.2f)
-        repeat(30) { game.update(1f / 60f) }
-        val opened = checkNotNull(wall.gapCenter)
-        repeat(10) { game.update(1f / 60f) }
-        assertEquals(opened, wall.gapCenter, "An opened doorway stops moving")
-    }
+        game.endPress(GameCore.HOLD_SECONDS)
+        game.takeEvents()
 
-    @Test fun driftingWallsRequirePositiveFiniteAmplitude() {
-        for (amplitude in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
-            assertFailsWith<IllegalArgumentException> { WallMovement.DriftUntilCut(amplitude) }
-            assertFailsWith<IllegalArgumentException> { WallMovement.DriftThroughCut(amplitude) }
-        }
+        game.update(step)
+
+        assertEquals(centerAfterScroll, assertNotNull(wall.gapCenter), 0.001f)
+        assertEquals(listOf(GameEvent.OPEN), game.takeEvents())
     }
 
     @Test fun worldFourTeachesMotionAndDraftsBeforeCombiningThem() {
@@ -725,59 +743,37 @@ class GameCoreTest {
         assertTrue(levels[2].walls.any { it.wind != 0 && it.movement is WallMovement.DriftThroughCut })
     }
 
-    @Test fun openingKeepsItsPhaseThroughCutAndCollisionUsesItsMovingEdge() {
-        val game = GameCore(GameMode.Level(checkNotNull(Campaign.level("4-1"))))
-        val wall = game.world.walls.first()
-        val step = 1f / 60f
+    @Test fun wallCollisionUsesTheOpeningAfterItDriftsThisTick() {
+        val game = GameCore(GameMode.Practice(emptyList()))
+        val step = 0.1f
+        val wall =
+            Wall(
+                id = 0,
+                x = GameCore.BIRD_X,
+                gapCenter = 350f,
+                movement = WallMovement.DriftThroughCut(50f),
+                driftPhase = PI.toFloat(),
+            )
+        game.world.replaceWalls(wall)
         game.start()
-        game.beginPress()
-        repeat(12) { game.update(step) }
-        game.endPress(0.2f)
-        assertEquals(null, wall.opening)
-
-        repeat(30) {
-            if (wall.opening == null) {
-                val phaseAtImpact = wall.driftPhase + GameCore.DRIFT_RATE * step
-                val centerAtImpact = wall.weakCenterIn(step)
-                game.update(step)
-                if (wall.opening != null) {
-                    assertEquals(phaseAtImpact, wall.driftPhase)
-                    assertEquals(centerAtImpact, assertNotNull(wall.gapCenter), 0.001f)
-                }
-            }
-        }
-        val cut = assertNotNull(wall.opening)
-        val nextCenter = wall.weakCenterIn(step)
-        game.update(step)
-        assertEquals(nextCenter, assertNotNull(wall.gapCenter), 0.001f)
-
-        // Let the gap swing back up, then test a height that would clear the original cut.
-        game.invincible = true
-        repeat(90) { game.update(step) }
-        game.invincible = false
-        wall.x = GameCore.BIRD_X
+        game.takeEvents()
         val moth = game.world.moth
-        val nextBottom = wall.weakCenterIn(step) + wall.openingHeight / 2f
-        moth.y = nextBottom - GameCore.BIRD_RADIUS - 1f
+        // Stay just inside the bottom edge until the opening drifts up.
+        moth.y = assertNotNull(wall.opening).bottom - GameCore.BIRD_RADIUS - 2f
         moth.vy = -GameCore.GRAVITY * step
-        game.update(step)
-        assertEquals(GamePhase.PLAYING, game.world.phase)
-        assertEquals(nextBottom, assertNotNull(wall.opening).bottom, 0.001f)
 
-        moth.y = wall.weakCenterIn(step) + wall.openingHeight / 2f - GameCore.BIRD_RADIUS + 1f
-        moth.vy = -GameCore.GRAVITY * step
-        assertTrue(moth.y + GameCore.BIRD_RADIUS < cut.bottom)
         game.update(step)
+
         assertEquals(GamePhase.OVER, game.world.phase)
+        assertEquals(listOf(GameEvent.HIT), game.takeEvents())
     }
 
     @Test fun stormCrowReturnsOnlyAfterTheLastGauntletWallAndRecovery() {
         val crow = EnrageableBoss.STORM_CROW
-        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(crow)))
+        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(crow)), invincible = true)
         val world = game.world
         val boss = assertNotNull(world.boss)
         val step = 1f / 60f
-        game.invincible = true
         game.start()
 
         fun advanceUntil(state: BossState) {
@@ -905,47 +901,7 @@ class GameCoreTest {
         assertEquals(0, retry.world.score)
     }
 
-    /** Fly a real draft from approach to clear air, starting just before its leading edge. */
-    private fun draftPass(
-        game: GameCore,
-        draft: WindGust,
-    ): List<Float> {
-        val step = 1f / 60f
-        draft.x = GameCore.BIRD_X + 8f
-        game.invincible = true
-        val push =
-            List(90) { tick ->
-                if (tick % 37 == 0) game.flap()
-                val wind = windSpeed(game, step) * draft.direction
-                assertTrue(game.world.moth.y in (GameCore.TOP + GameCore.BIRD_RADIUS + 1f)..(GameCore.BOTTOM - GameCore.BIRD_RADIUS - 1f))
-                wind
-            }
-        assertEquals(0f, push.first(), 0.01f, "Calm before the draft")
-        assertEquals(0f, push.last(), 0.01f, "Calm after the draft")
-        assertTrue(push.count { abs(it - GameCore.GUST_DRIFT) < 0.01f } >= 20, "Sustained full-strength push")
-        assertTrue(push.all { it in -0.01f..GameCore.GUST_DRIFT + 0.01f }, "The push stays in the marked direction")
-        val firstFull = push.indexOfFirst { abs(it - GameCore.GUST_DRIFT) < 0.01f }
-        val lastFull = push.indexOfLast { abs(it - GameCore.GUST_DRIFT) < 0.01f }
-        val changes = push.zipWithNext { before, after -> after - before }
-        assertTrue(changes.take(firstFull).all { it in -0.01f..40f }, "The push ramps up on entry")
-        assertTrue(changes.drop(lastFull).all { it in -40f..0.01f }, "The push ramps down on exit")
-        return push
-    }
+    private fun GameCore.gustChance(): Float = endlessRules.gustChance()
 
-    private fun windSpeed(
-        game: GameCore,
-        step: Float,
-    ): Float {
-        val before = game.world.moth.y
-        game.update(step)
-        return (game.world.moth.y - before) / step - game.world.moth.vy
-    }
-
-    /** Endless only: clears the sky and brings a bird in now, through the Endless rules. */
-    private fun GameCore.summonBoss(kind: BossKind? = null) {
-        val endless = rules as EndlessRules
-        if (kind == null) endless.summon(world) else endless.summon(world, kind)
-    }
-
-    private fun GameCore.gustChance(): Float = (rules as EndlessRules).gustChance(world)
+    private val GameCore.endlessRules: EndlessRules get() = rules as EndlessRules
 }

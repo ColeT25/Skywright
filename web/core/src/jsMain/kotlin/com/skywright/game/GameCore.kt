@@ -1,6 +1,5 @@
 package com.skywright.game
 
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -31,11 +30,40 @@ data class WallOpening(
     val bottom: Float,
 )
 
+/** Checks the moth circle against the solid part of a wall at its current position. */
+internal fun hitsWall(
+    mothY: Float,
+    wallX: Float,
+    opening: WallOpening?,
+): Boolean {
+    val right = wallX + GameCore.WALL_WIDTH
+    return if (opening == null) {
+        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, GameCore.BOTTOM)
+    } else {
+        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, opening.top) ||
+            circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, opening.bottom, right, GameCore.BOTTOM)
+    }
+}
+
+private fun circleRect(
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+): Boolean {
+    val dx = cx - cx.coerceIn(left, right)
+    val dy = cy - cy.coerceIn(top, bottom)
+    return dx * dx + dy * dy < radius * radius
+}
+
 /**
  * A paper wall. Clients read walls; only the core moves, opens and scores them,
  * so the changing properties can be set only from inside the core.
  */
-class Wall internal constructor(
+internal class Wall(
     val id: Int,
     x: Float,
     gapCenter: Float? = null,
@@ -118,7 +146,7 @@ class Wall internal constructor(
 }
 
 /** The moth's air burst, flying toward the wall or bird it [targetId]s. */
-class Pulse internal constructor(
+internal class Pulse(
     val targetId: Int,
     x: Float,
     val y: Float,
@@ -130,7 +158,7 @@ class Pulse internal constructor(
 }
 
 /** A cosmetic spark from a burst. */
-class Spark internal constructor(
+internal class Spark(
     x: Float,
     y: Float,
     vx: Float,
@@ -155,7 +183,7 @@ class Spark internal constructor(
 private const val GUST_EDGE_WIDTH = 20f
 
 /** A draft lane that pushes the moth up or down while it flies through. */
-class WindGust internal constructor(
+internal class WindGust(
     x: Float,
     val width: Float,
     val direction: Int,
@@ -189,23 +217,63 @@ class WindGust internal constructor(
         "WindGust(x=$x, width=$width, direction=$direction, nextWallId=$nextWallId, strength=$strength, dispersing=$dispersing)"
 }
 
+/** Opposing drafts cancel before the combined push is limited to full wind strength. */
+internal fun windPushAt(
+    gusts: List<WindGust>,
+    x: Float,
+): Float = gusts.fold(0f) { push, gust -> push + gust.pushAt(x) }.coerceIn(-1f, 1f)
+
+internal data class MothMotion(
+    val pressTime: Float,
+    val gliding: Boolean,
+    val glideBoost: Float,
+    val vy: Float,
+)
+
+/** Advances the hold and flight velocity before this tick samples wind and moves the moth. */
+internal fun advanceMothMotion(
+    pressed: Boolean,
+    pressTime: Float,
+    gliding: Boolean,
+    glideBoost: Float,
+    vy: Float,
+    dt: Float,
+): MothMotion {
+    val nextPressTime = if (pressed && !gliding) pressTime + dt else pressTime
+    val startsGliding = pressed && !gliding && nextPressTime >= GameCore.HOLD_SECONDS
+    val nextGliding = gliding || startsGliding
+    val initialVy = if (startsGliding) max(vy, -105f) else vy
+    val nextBoost =
+        if (nextGliding) {
+            min(GameCore.GLIDE_BOOST_MAX, glideBoost + GameCore.GLIDE_BOOST_ACCEL * dt)
+        } else {
+            max(0f, glideBoost - GameCore.GLIDE_BOOST_DECEL * dt)
+        }
+    val gravity = if (nextGliding) GameCore.GLIDE_GRAVITY else GameCore.GRAVITY
+    val fallLimit = if (nextGliding) GameCore.GLIDE_FALL_LIMIT else 430f
+    return MothMotion(nextPressTime, nextGliding, nextBoost, min(fallLimit, initialVy + gravity * dt))
+}
+
 /**
  * Fixed-step simulation of one run of [mode], driven by the browser game loop
  * or the agent CLI. A game is one run: a new run is a new GameCore, so nothing
  * can carry over from the last one. The run draws its randomness from [seed],
- * so the same mode, seed and inputs always play out the same way.
+ * so the same configuration, seed and inputs always play out the same way.
  */
 class GameCore internal constructor(
     val mode: GameMode,
     seed: Int,
-    private val dawnSeconds: Float,
+    dawnSeconds: Float,
+    private val invincible: Boolean = false,
     /** Makes a run's random source from its seed. Tests can supply a scripted one. */
-    private val newRandom: (seed: Int) -> Random,
+    newRandom: (seed: Int) -> Random,
 ) {
+    /** Set [invincible] to ignore collisions for play-testing. */
     constructor(
         mode: GameMode = GameMode.Endless(),
         seed: Int = DEFAULT_SEED,
-    ) : this(mode, seed, DAWN_SECONDS, { Random(it) })
+        invincible: Boolean = false,
+    ) : this(mode, seed, DAWN_SECONDS, invincible, { Random(it) })
 
     /** The seed this run draws its randomness from. */
     val seed = seed
@@ -218,71 +286,152 @@ class GameCore internal constructor(
         const val BIRD_X = 96f
         const val BIRD_RADIUS = 12f
         const val WALL_WIDTH = 52f
-        const val PULSE_SPEED = 520f
         const val GRAVITY = 850f
         const val FLAP_SPEED = -280f
         const val HOLD_SECONDS = 0.18f
-        const val SHOT_COOLDOWN = 0.9f
-        const val GLIDE_GRAVITY = 365f
-        const val GLIDE_FALL_LIMIT = 195f
-        const val GLIDE_BOOST_MAX = 40f
-        const val GLIDE_BOOST_ACCEL = 30f
-        const val GLIDE_BOOST_DECEL = 100f
-        const val GUST_WIDTH = 112f
-        const val GUST_DRIFT = 205f
-        const val GUST_RECOVERY_DISTANCE = 350f
-        const val DRIFT_RATE = 1.7f
-        const val BOSS_BONUS = 5
-        const val BOSS_TARGET = -1
-        const val BOSS_MIN_INTERVAL = 120f
-        const val BOSS_MAX_INTERVAL = 180f
-        const val RUSH_OPENING = 1f
-        const val ENRAGED_SCROLL = 0.6f
-        const val GUST_DISPERSE_SECONDS = 0.5f
-        const val RUSH_BREATHER = 2.5f
-        private const val DAWN_SECONDS = 300f
 
         /** The seed a flight uses when none is chosen. */
         const val DEFAULT_SEED = 19
+
+        internal const val PULSE_SPEED = 520f
+        internal const val SHOT_COOLDOWN = 0.9f
+        internal const val GLIDE_GRAVITY = 365f
+        internal const val GLIDE_FALL_LIMIT = 195f
+        internal const val GLIDE_BOOST_MAX = 40f
+        internal const val GLIDE_BOOST_ACCEL = 30f
+        internal const val GLIDE_BOOST_DECEL = 100f
+        internal const val GUST_WIDTH = 112f
+        internal const val GUST_DRIFT = 205f
+        internal const val GUST_RECOVERY_DISTANCE = 350f
+        internal const val DRIFT_RATE = 1.7f
+        internal const val BOSS_BONUS = 5
+        internal const val BOSS_TARGET = -1
+        internal const val BOSS_MIN_INTERVAL = 120f
+        internal const val BOSS_MAX_INTERVAL = 180f
+        internal const val RUSH_OPENING = 1f
+        internal const val ENRAGED_SCROLL = 0.6f
+        internal const val GUST_DISPERSE_SECONDS = 0.5f
+        internal const val RUSH_BREATHER = 2.5f
+        private const val DAWN_SECONDS = 300f
     }
 
-    /** Play-testing aid: collisions are ignored so every attack can be watched. */
-    var invincible = false
+    private val random = newRandom(seed)
 
     /** How this run's mode plays, consulted wherever modes differ. */
-    internal val rules = ModeRules.of(mode, dawnSeconds)
+    internal var rules = ModeRules.of(mode, dawnSeconds, firstBossRoll = if (mode is GameMode.Endless) random.nextFloat() else 0f)
+        private set
 
-    /** This run's state: everything that changes as it plays. */
-    val world = World(newRandom(seed), rules.newState())
+    /** The shared simulation state, initialized with this mode's opening layout. */
+    internal val world = World(openingLayout())
 
-    init {
-        rules.setUp(world)
+    val phase: GamePhase get() = world.phase
+    val score: Int get() = world.score
+    val bossesDefeated: Int get() = world.bossesDefeated
+    val flightTime: Float get() = world.flightTime
+
+    /** Current aim and shot state, independent of whether the client is showing the aim guide. */
+    fun aimState(): AimState {
+        val pulse = world.pulses.firstOrNull()?.let { PulseView(it.x, it.y) }
+        val cooldown = world.moth.shotCooldown
+        val status =
+            when {
+                pulse != null -> ShotStatus.IN_FLIGHT
+                cooldown > 0f -> ShotStatus.RECHARGING
+                else -> ShotStatus.READY
+            }
+        return AimState(world.aimTarget(), world.canFire(), status, (1f - cooldown / SHOT_COOLDOWN).coerceIn(0f, 1f), pulse)
     }
+
+    /** Captures the information a client needs to present the current flight. */
+    fun frame(): FlightFrame =
+        FlightFrame(
+            mode = mode,
+            phase = phase,
+            score = score,
+            bossesDefeated = bossesDefeated,
+            flightTime = flightTime,
+            distanceTravelled = world.distanceTravelled,
+            wallSpeed = wallSpeed(),
+            progress = progress(),
+            campaignWallProgress = rules.wallProgress(score, world.distanceTravelled),
+            secondsToDawn = secondsToDawn(),
+            moth = MothView(world.moth.y, world.moth.vy, world.moth.gliding),
+            aim = aimState(),
+            shotGuide = if (world.guideLife > 0f) ShotGuide(world.guideY, world.guideLife) else null,
+            walls =
+                world.walls.map {
+                    WallView(
+                        x = it.x,
+                        weakCenter = it.weakCenter,
+                        weakHalfHeight = it.weakHalfHeight,
+                        opening = it.opening,
+                        driftAmplitude = it.driftAmplitude,
+                        driftVelocity = it.driftVelocity,
+                        openingVelocity = it.openingVelocity,
+                        openAge = it.openAge,
+                        missAge = it.missAge,
+                    )
+                },
+            gusts = world.gusts.map { GustView(it.x, it.width, it.direction, it.strength) },
+            boss = world.boss?.view(),
+            sparks = world.sparks.map { SparkView(it.x, it.y, it.life, it.warm) },
+        )
+
+    private fun BossFight.view(): BossView {
+        val shotTimeScale = if (state == BossState.ENRAGE || defeated || inIntermission) 1f else tempo
+        return BossView(
+            kind = kind,
+            state = state,
+            x = x,
+            y = y,
+            radius = radius,
+            health = health,
+            targetY = targetY,
+            hitFlash = hitFlash / BossFight.HIT_FLASH,
+            spin = spin,
+            enraged = enraged,
+            fury = fury,
+            inIntermission = inIntermission,
+            charging = charging,
+            chargeProgress = chargeProgress,
+            volleyGap = volleyGap,
+            volleyHeights = if (charging == BossMove.VOLLEY) volleyHeights() else emptyList(),
+            shots = shots.map { BossShotView(it.x, it.y, it.vx * shotTimeScale, it.vy * shotTimeScale, it.radius, it.laneY) },
+        )
+    }
+
+    private fun openingLayout(): WorldLayout =
+        when (val opening = rules.opening) {
+            is ModeOpening.Layout -> opening.layout
+            is ModeOpening.GenerateWalls -> WorldLayout(buildList { rules = fillSky(opening.rules, null) { add(it) } })
+        }
 
     /**
      * Everything that has happened since the last call, oldest first, for the
      * client to react to. Taking them empties the record, so one client reads them.
      */
-    fun takeEvents(): List<GameEvent> = world.events.toList().also { world.events.clear() }
+    fun takeEvents(): List<GameEvent> = world.takeEvents()
 
     /** How far through the flight the run is, from 0 to 1: toward dawn, through a level, or through the birds. */
-    fun progress(): Float = rules.progress(world)
-
-    /** Walls cleared plus the fraction of the way to the next authored wall; for levels, otherwise the score. */
-    fun campaignWallProgress(): Float = rules.wallProgress(world)
+    internal fun progress(): Float = rules.progress(flightProgress())
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
-    fun baseWallSpeed(): Float {
-        val speed = rules.baseSpeed(world)
+    internal fun baseWallSpeed(): Float {
+        val speed = rules.baseSpeed(flightProgress())
         val boss = world.boss
         if (boss?.inIntermission == true) return min(speed, BossFight.GAUNTLET_MAX_BASE_SPEED)
         return speed * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
     }
 
-    fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
+    internal fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
     /** Endless only: seconds left until dawn. */
-    fun secondsToDawn(): Int = rules.secondsToDawn(world)
+    internal fun secondsToDawn(): Int = rules.secondsToDawn()
+
+    private fun flightProgress(): FlightProgress {
+        val boss = world.boss
+        return FlightProgress(world.score, world.bossesDefeated, boss?.damage ?: 0, boss?.kind?.health)
+    }
 
     fun start() {
         if (world.phase != GamePhase.READY) return
@@ -331,177 +480,194 @@ class GameCore internal constructor(
     fun flap() {
         if (world.phase != GamePhase.PLAYING) return
         world.moth.vy = FLAP_SPEED
-        world.events += GameEvent.FLAP
+        world.recordEvent(GameEvent.FLAP)
     }
 
     private fun fire() {
         if (!world.canFire()) return
-        val target = world.targetWall()
-        if (target != null) {
-            target.pulsePending = true
-            world.pulseList += Pulse(target.id, BIRD_X + 14f, world.moth.y)
-        } else {
-            world.pulseList += Pulse(BOSS_TARGET, BIRD_X + 14f, world.moth.y)
-        }
+        world.addPulse(world.targetWall(), BIRD_X + 14f, world.moth.y)
         world.guideY = world.moth.y
         world.guideLife = 0.8f
         world.moth.shotCooldown = SHOT_COOLDOWN
-        world.events += GameEvent.FIRE
+        world.recordEvent(GameEvent.FIRE)
     }
 
     fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || dt <= 0f) return
         world.flightSeconds += dt
-        rules.beforeStep(world, dt)
+        rules = rules.beforeStep(world.boss != null, dt)
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
-        if (world.moth.pressed && !world.moth.gliding) {
-            world.moth.pressTime += dt
-            if (world.moth.pressTime >= HOLD_SECONDS) {
-                world.moth.gliding = true
-                world.moth.vy = max(world.moth.vy, -105f)
-            }
-        }
-        world.moth.glideBoost =
-            if (world.moth.gliding) {
-                min(GLIDE_BOOST_MAX, world.moth.glideBoost + GLIDE_BOOST_ACCEL * dt)
-            } else {
-                max(0f, world.moth.glideBoost - GLIDE_BOOST_DECEL * dt)
-            }
-        world.moth.vy =
-            min(
-                if (world.moth.gliding) GLIDE_FALL_LIMIT else 430f,
-                world.moth.vy + (if (world.moth.gliding) GLIDE_GRAVITY else GRAVITY) * dt,
-            )
+        val moth = world.moth
+        val motion = advanceMothMotion(moth.pressed, moth.pressTime, moth.gliding, moth.glideBoost, moth.vy, dt)
+        moth.pressTime = motion.pressTime
+        moth.gliding = motion.gliding
+        moth.glideBoost = motion.glideBoost
+        moth.vy = motion.vy
         val speed = wallSpeed()
         val scroll = speed * dt
         // Sample halfway through the scroll so movement and the boss use the same wind for this tick.
         val sampleX = BIRD_X + scroll / 2f
-        val wind = world.gustList.fold(0f) { push, gust -> push + gust.pushAt(sampleX) }.coerceIn(-1f, 1f)
+        val wind = windPushAt(world.gusts, sampleX)
         world.moth.y += (world.moth.vy + wind * GUST_DRIFT) * dt
 
         world.distanceTravelled += scroll
-        world.wallList.forEach { it.advance(scroll, dt) }
-        world.gustList.forEach {
+        world.walls.forEach { it.advance(scroll, dt) }
+        world.gusts.forEach {
             it.x -= scroll
             if (it.dispersing) it.strength = max(0f, it.strength - dt / GUST_DISPERSE_SECONDS)
         }
 
         world.boss?.let { foe ->
-            if (foe.enraged && !foe.inIntermission) world.gustList.forEach { it.dispersing = true }
+            if (foe.enraged && !foe.inIntermission) world.gusts.forEach { it.dispersing = true }
             val draft = wind.compareTo(0f)
             val wasRetreating = foe.state == BossState.RETREAT
             foe.update(dt, world.moth.y, draft)
             if (wasRetreating && foe.state == BossState.GAUNTLET) {
-                foe.gauntlet.forEach { world.addAuthoredWall(it, BossFight.GAUNTLET_OPENING_HEIGHT) }
+                foe.gauntlet.forEach { world.addWall(WallPlacement.authored(it, BossFight.GAUNTLET_OPENING_HEIGHT)) }
             }
             if (foe.windRequested) {
                 foe.windRequested = false
-                world.gustList += WindGust(WIDTH + 20f, GUST_WIDTH, if (world.random.nextBoolean()) -1 else 1, world.nextWallId)
+                world.addBossGust(WIDTH + 20f, if (random.nextBoolean()) -1 else 1)
             }
         }
 
-        val pulseIterator = world.pulseList.iterator()
-        while (pulseIterator.hasNext()) {
-            val pulse = pulseIterator.next()
-            pulse.x += PULSE_SPEED * dt
-            if (pulse.targetId == BOSS_TARGET) {
-                val foe = world.boss
-                if (foe != null && pulse.x < foe.x - foe.radius) continue
-                if (foe?.strike(pulse.y) == true) {
-                    burst(foe.x, pulse.y)
-                } else {
-                    burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
-                    world.events += GameEvent.MISS
-                }
-                pulseIterator.remove()
-                continue
-            }
-            // Pulses reach their targets before walls can leave the screen.
-            val wall = world.wallList.first { it.id == pulse.targetId }
-            if (pulse.x >= wall.x) {
-                if (wall.x > BIRD_X + BIRD_RADIUS && wall.gapCenter == null) {
-                    val center = wall.weakCenter
-                    if (abs(pulse.y - center) <= wall.weakHalfHeight) {
-                        wall.cut(center)
-                        burst(wall.x, center)
-                        world.events += GameEvent.OPEN
-                    } else {
-                        wall.missAge = 0.42f
-                        burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
-                        world.events += GameEvent.MISS
-                    }
-                }
-                wall.pulsePending = false
-                pulseIterator.remove()
-            }
-        }
+        advancePulse(dt)
 
-        world.sparkList.forEach {
+        world.sparks.forEach {
             it.x += it.vx * dt
             it.y += it.vy * dt
             it.vy += 130f * dt
             it.life -= dt
         }
-        world.sparkList.removeAll { it.life <= 0f }
+        world.removeExpiredSparks()
 
         if (invincible) {
             world.moth.y = world.moth.y.coerceIn(TOP + BIRD_RADIUS, BOTTOM - BIRD_RADIUS)
-        } else if (world.moth.y - BIRD_RADIUS < TOP || world.moth.y + BIRD_RADIUS > BOTTOM || world.wallList.any(::hitsWall) ||
+        } else if (moth.y - BIRD_RADIUS < TOP || moth.y + BIRD_RADIUS > BOTTOM ||
+            world.walls.any { hitsWall(moth.y, it.x, it.opening) } ||
             world.boss?.let { it.touches(BIRD_X, world.moth.y, BIRD_RADIUS) || it.shotHits(BIRD_X, world.moth.y, BIRD_RADIUS) } == true
         ) {
             cancelPress()
             world.phase = GamePhase.OVER
-            world.events += GameEvent.HIT
+            world.recordEvent(GameEvent.HIT)
             return
         }
 
         val gauntlet = world.boss?.takeIf { it.state == BossState.GAUNTLET }
-        world.wallList.forEach { wall ->
+        world.walls.forEach { wall ->
             if (!wall.scored && wall.x + WALL_WIDTH < BIRD_X - BIRD_RADIUS) {
                 wall.scored = true
                 if (gauntlet == null) {
                     world.score++
-                    world.events += GameEvent.SCORE
+                    world.recordEvent(GameEvent.SCORE)
                 }
             }
         }
-        if (gauntlet != null && world.wallList.all { it.scored }) gauntlet.finishGauntlet()
-        world.wallList.removeAll { it.x + WALL_WIDTH < -40f }
-        world.gustList.removeAll { it.x + it.width < -40f || it.strength <= 0f }
+        if (gauntlet != null && world.walls.all { it.scored }) gauntlet.finishGauntlet()
+        world.removeSpentObstacles(-40f)
 
         if (world.boss?.gone == true) {
             world.boss = null
             world.bossesDefeated++
-            rules.afterBossDefeated(world)
+            val reward = rules.afterBossDefeated(world.score, world.bossesDefeated)
+            world.score = reward.score
+            rules =
+                when (reward) {
+                    is BossReward.Apply -> reward.rules
+                    is BossReward.Reschedule -> reward.rules.scheduleBoss(random.nextFloat())
+                }
         }
-        rules.afterStep(world, dt)
+        val facts =
+            StepFacts(
+                world.score,
+                world.boss != null,
+                world.bossesDefeated,
+                world.walls.all { it.scored },
+                world.walls.lastOrNull()?.let { WallAnchor(it.x, it.baseCenter) },
+            )
+        applyModeStep(rules.afterStep(facts, dt))
     }
 
-    private fun hitsWall(wall: Wall): Boolean {
-        val left = wall.x
-        val right = wall.x + WALL_WIDTH
-        val opening = wall.opening
-        return if (opening == null) {
-            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, BOTTOM)
-        } else {
-            circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, TOP, right, opening.top) ||
-                circleRect(BIRD_X, world.moth.y, BIRD_RADIUS, left, opening.bottom, right, BOTTOM)
+    /** Immediately brings a bird into an Endless flight for play-testing. */
+    internal fun summonEndlessBoss(kind: BossKind? = null) {
+        val endless = rules as? EndlessRules ?: return
+        applyModeStep(endless.summon(world.boss != null, world.bossesDefeated, kind))
+    }
+
+    private fun applyModeStep(step: ModeStep) {
+        when (step) {
+            is ModeStep.Apply -> {
+                rules = step.rules
+                when (val decision = step.decision) {
+                    CompletionDecision.KeepFlying -> Unit
+                    is CompletionDecision.SpawnBoss -> {
+                        if (decision.clearSky) world.clearSky()
+                        world.spawnBoss(decision.kind)
+                    }
+                    CompletionDecision.Win -> world.win()
+                }
+            }
+            is ModeStep.FillSky -> rules = fillSky(step.rules, step.lastWall, world::addWall)
         }
     }
 
-    private fun circleRect(
-        cx: Float,
-        cy: Float,
-        radius: Float,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-    ): Boolean {
-        val dx = cx - cx.coerceIn(left, right)
-        val dy = cy - cy.coerceIn(top, bottom)
-        return dx * dx + dy * dy < radius * radius
+    private fun fillSky(
+        startingRules: EndlessRules,
+        lastWall: WallAnchor?,
+        addWall: (WallPlacement) -> Unit,
+    ): EndlessRules {
+        var rules = startingRules
+        var anchor = lastWall
+        while (true) {
+            val plan = rules.nextWall(anchor) ?: return rules
+            // Sample the requested variations in order from the flight's gameplay stream.
+            val hasGust = plan.gustChance > 0f && random.nextFloat() < plan.gustChance
+            val spacingChoice = random.nextInt(0, 3)
+            val drifts = plan.driftChance > 0f && random.nextFloat() < plan.driftChance
+            val centerOffset = random.nextInt(-68, 69)
+            val gustDirection = if (hasGust) (if (random.nextBoolean()) -1 else 1) else null
+            val driftPhaseRoll = if (drifts) random.nextFloat() else null
+            val placement = plan.place(spacingChoice, centerOffset, gustDirection, driftPhaseRoll)
+            addWall(placement)
+            anchor = WallAnchor(placement.x, placement.center)
+            rules = rules.withWallPlaced(placement)
+        }
+    }
+
+    private fun advancePulse(dt: Float) {
+        val pulse = world.pulses.firstOrNull() ?: return
+        pulse.x += PULSE_SPEED * dt
+        if (pulse.targetId == BOSS_TARGET) {
+            val foe = world.boss
+            if (foe != null && pulse.x < foe.x - foe.radius) return
+            if (foe?.strike(pulse.y) == true) {
+                burst(foe.x, pulse.y)
+            } else {
+                burst(min(foe?.x ?: WIDTH, WIDTH), pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                world.recordEvent(GameEvent.MISS)
+            }
+            world.removePulse(pulse)
+            return
+        }
+        // Pulses reach their targets before walls can leave the screen.
+        val wall = world.walls.first { it.id == pulse.targetId }
+        val result = resolveWallPulse(pulse.x, pulse.y, wall.x, wall.gapCenter != null, wall.weakCenter, wall.weakHalfHeight)
+        when (result) {
+            WallPulseResult.InFlight -> return
+            is WallPulseResult.Cut -> {
+                wall.cut(result.center)
+                burst(wall.x, result.center)
+                world.recordEvent(GameEvent.OPEN)
+            }
+            WallPulseResult.Miss -> {
+                wall.missAge = 0.42f
+                burst(wall.x, pulse.y.coerceIn(TOP, BOTTOM), warm = true)
+                world.recordEvent(GameEvent.MISS)
+            }
+            WallPulseResult.Spent -> Unit
+        }
+        world.removePulse(pulse)
     }
 
     private fun burst(
@@ -512,7 +678,7 @@ class GameCore internal constructor(
         repeat(14) { index ->
             val angle = index * 6.283185f / 14f
             val force = 55f + world.effectsRandom.nextFloat() * 105f
-            world.sparkList +=
+            world.addSpark(
                 Spark(
                     x,
                     y,
@@ -520,7 +686,8 @@ class GameCore internal constructor(
                     kotlin.math.sin(angle) * force,
                     0.4f + world.effectsRandom.nextFloat() * 0.45f,
                     warm,
-                )
+                ),
+            )
         }
     }
 }

@@ -2,56 +2,127 @@ package com.skywright.game
 
 import kotlin.math.min
 
+internal sealed interface CompletionDecision {
+    data object KeepFlying : CompletionDecision
+
+    data class SpawnBoss(
+        val kind: BossKind,
+        val clearSky: Boolean = false,
+    ) : CompletionDecision
+
+    data object Win : CompletionDecision
+}
+
+internal sealed interface ModeOpening {
+    data class Layout(
+        val layout: WorldLayout,
+    ) : ModeOpening
+
+    data class GenerateWalls(
+        val rules: EndlessRules,
+    ) : ModeOpening
+}
+
+internal data class FlightProgress(
+    val score: Int,
+    val bossesDefeated: Int,
+    val bossDamage: Int = 0,
+    val bossHealth: Int? = null,
+)
+
+internal data class StepFacts(
+    val score: Int,
+    val bossPresent: Boolean,
+    val bossesDefeated: Int,
+    val allWallsScored: Boolean,
+    val lastWall: WallAnchor?,
+)
+
+internal sealed interface BossReward {
+    val score: Int
+
+    data class Apply(
+        override val score: Int,
+        val rules: ModeRules,
+    ) : BossReward
+
+    data class Reschedule(
+        override val score: Int,
+        val rules: EndlessRules,
+    ) : BossReward
+}
+
+internal sealed interface ModeStep {
+    data class Apply(
+        val rules: ModeRules,
+        val decision: CompletionDecision = CompletionDecision.KeepFlying,
+    ) : ModeStep
+
+    data class FillSky(
+        val rules: EndlessRules,
+        val lastWall: WallAnchor?,
+    ) : ModeStep
+}
+
 /**
  * How one mode plays: the strategy [GameCore] consults wherever modes differ.
- * A rules object holds only its mode's settings; everything a run changes,
- * including the state only this mode keeps, lives in the [World]. The core
- * plays what every mode shares (input, flight, bursts, collisions, scoring a
- * wall) and asks the rules about the rest.
+ * Rules are immutable. The core supplies flight facts and applies returned
+ * decisions, including replacing the rules when mode-specific state advances.
  */
 internal sealed class ModeRules {
-    /** Makes the state only this mode keeps during a run. */
-    abstract fun newState(): ModeState
-
-    /** Lays out how a run begins: its first walls, drafts, birds or breather. */
-    abstract fun setUp(world: World)
+    /** The starting layout, or a request for the core to generate it. */
+    open val opening: ModeOpening get() = ModeOpening.Layout(WorldLayout())
 
     /** How far through the flight the run is, from 0 to 1. */
-    abstract fun progress(world: World): Float
+    abstract fun progress(flight: FlightProgress): Float
 
     /** How fast the walls scroll, before an enraged bird or a glide adds to it. */
-    abstract fun baseSpeed(world: World): Float
+    abstract fun baseSpeed(flight: FlightProgress): Float
 
     /** Walls cleared plus the fraction of the way to the next authored wall; levels only. */
-    open fun wallProgress(world: World): Float = world.score.toFloat()
+    open fun wallProgress(
+        score: Int,
+        distanceTravelled: Float,
+    ): Float = score.toFloat()
 
     /** Seconds left until dawn; Endless only. */
-    open fun secondsToDawn(world: World): Int = 0
+    open fun secondsToDawn(): Int = 0
 
     /** Runs at the start of every step, before anything moves. */
     open fun beforeStep(
-        world: World,
+        bossPresent: Boolean,
         dt: Float,
-    ) {}
+    ): ModeRules = this
 
     /** Runs when a defeated bird has tumbled out of view. */
-    open fun afterBossDefeated(world: World) {}
+    open fun afterBossDefeated(
+        score: Int,
+        bossesDefeated: Int,
+    ): BossReward = BossReward.Apply(score, this)
 
-    /** Runs at the end of every step that did not end in a crash: what comes next, and whether the run is won. */
-    abstract fun afterStep(
-        world: World,
+    /** Advances ongoing mode behavior at the end of a step that survived. */
+    open fun afterStep(
+        facts: StepFacts,
         dt: Float,
-    )
+    ): ModeStep = ModeStep.Apply(this, completionAfterStep(facts.score, facts.bossPresent, facts.bossesDefeated))
+
+    /** Decides what completion requires after wall scoring and boss removal. */
+    open fun completionAfterStep(
+        score: Int,
+        bossPresent: Boolean,
+        bossesDefeated: Int,
+    ): CompletionDecision = CompletionDecision.KeepFlying
 
     companion object {
         fun of(
             mode: GameMode,
             dawnSeconds: Float,
+            firstBossRoll: Float,
         ): ModeRules =
             when (mode) {
                 is GameMode.Level -> LevelRules(mode.level)
-                is GameMode.Endless -> EndlessRules(mode, dawnSeconds)
-                GameMode.BossRush -> RushRules
+                is GameMode.Endless -> EndlessRules.start(mode, dawnSeconds, firstBossRoll)
+                GameMode.BossRush -> RushRules()
                 is GameMode.Practice -> PracticeRules(mode)
             }
     }
@@ -61,36 +132,36 @@ internal sealed class ModeRules {
 internal class LevelRules(
     private val level: FlightLevel,
 ) : ModeRules() {
-    override fun newState(): ModeState = ModeState.None
+    override val opening = ModeOpening.Layout(WorldLayout(level.walls.map { WallPlacement.authored(it, level.openingHeight) }))
 
-    override fun setUp(world: World) {
-        level.walls.forEach { world.addAuthoredWall(it, level.openingHeight) }
-    }
-
-    override fun progress(world: World): Float {
+    override fun progress(flight: FlightProgress): Float {
         val bossHealth = level.boss?.health ?: 0
-        val bossDamage = if (world.bossesDefeated > 0) bossHealth else world.boss?.damage ?: 0
-        return (world.score + bossDamage).toFloat() / (level.wallCount + bossHealth)
+        val bossDamage = if (flight.bossesDefeated > 0) bossHealth else flight.bossDamage
+        return (flight.score + bossDamage).toFloat() / (level.wallCount + bossHealth)
     }
 
-    override fun baseSpeed(world: World): Float = level.speed
+    override fun baseSpeed(flight: FlightProgress): Float = level.speed
 
-    override fun wallProgress(world: World): Float {
+    override fun wallProgress(
+        score: Int,
+        distanceTravelled: Float,
+    ): Float {
         val plannedWalls = level.walls
-        val nextWall = plannedWalls.getOrNull(world.score) ?: return world.score.toFloat()
+        val nextWall = plannedWalls.getOrNull(score) ?: return score.toFloat()
         val clearOffset = GameCore.WALL_WIDTH + GameCore.BIRD_RADIUS - GameCore.BIRD_X
-        val start = plannedWalls.getOrNull(world.score - 1)?.let { it.x + clearOffset } ?: 0f
+        val start = plannedWalls.getOrNull(score - 1)?.let { it.x + clearOffset } ?: 0f
         val end = nextWall.x + clearOffset
-        return world.score + ((world.distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
+        return score + ((distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
     }
 
-    override fun afterStep(
-        world: World,
-        dt: Float,
-    ) {
-        if (world.score != level.wallCount || world.boss != null) return
+    override fun completionAfterStep(
+        score: Int,
+        bossPresent: Boolean,
+        bossesDefeated: Int,
+    ): CompletionDecision {
+        if (score != level.wallCount || bossPresent) return CompletionDecision.KeepFlying
         val kind = level.boss
-        if (kind != null && world.bossesDefeated == 0) world.spawnBoss(kind) else world.win()
+        return if (kind != null && bossesDefeated == 0) CompletionDecision.SpawnBoss(kind) else CompletionDecision.Win
     }
 }
 
@@ -98,191 +169,142 @@ internal class LevelRules(
  * The seeded flight to sunrise: walls generated ever harder, drafts and
  * drifting bands, and a bird every few minutes. It never ends in a win.
  */
-internal class EndlessRules(
+internal data class EndlessRules(
     private val start: GameMode.Endless,
     private val dawnSeconds: Float,
+    private val elapsedDawn: Double,
+    val nextBossAt: Float,
+    private val bossPending: Boolean = false,
+    private val lastGapHadGust: Boolean = false,
 ) : ModeRules() {
     init {
         require(dawnSeconds > 0f)
     }
 
-    private val World.endless: ModeState.Endless get() = modeState as ModeState.Endless
+    val dawnClock: Float get() = elapsedDawn.toFloat()
 
-    override fun newState(): ModeState = ModeState.Endless()
+    override val opening: ModeOpening
+        get() =
+            when {
+                start.opener != null -> ModeOpening.Layout(WorldLayout(boss = start.opener))
+                start.sunrise > 0 -> ModeOpening.GenerateWalls(this)
+                else -> ModeOpening.Layout(WorldLayout(introWalls()))
+            }
 
-    override fun setUp(world: World) {
-        world.endless.dawnClock = start.sunrise * dawnSeconds.toDouble() / 100
-        world.endless.nextBossAt = world.dawnClock + bossInterval(world)
-        val opener = start.opener
-        if (opener != null) {
-            summon(world, opener.kind)
-            if (opener is OpeningBoss.Enraged) world.boss?.provoke()
-        } else if (world.endless.dawnClock > 0.0) {
-            // Use the regular generator at the chosen difficulty, without the tutorial walls.
-            spawnWalls(world)
-        } else {
-            addIntroWalls(world)
-        }
-    }
+    override fun progress(flight: FlightProgress): Float = daylightProgress()
 
-    override fun progress(world: World): Float = (world.dawnClock / dawnSeconds).coerceIn(0f, 1f)
+    private fun daylightProgress(): Float = (dawnClock / dawnSeconds).coerceIn(0f, 1f)
 
-    override fun baseSpeed(world: World): Float = 110f + 100f * progress(world)
+    override fun baseSpeed(flight: FlightProgress): Float = 110f + 100f * daylightProgress()
 
-    override fun secondsToDawn(world: World): Int = kotlin.math.ceil((dawnSeconds - world.dawnClock).coerceAtLeast(0f)).toInt()
+    override fun secondsToDawn(): Int = kotlin.math.ceil((dawnSeconds - dawnClock).coerceAtLeast(0f)).toInt()
 
     override fun beforeStep(
-        world: World,
+        bossPresent: Boolean,
         dt: Float,
-    ) {
-        // The dawn clock waits while a boss is in the sky.
-        if (world.boss == null) world.endless.dawnClock += dt
-    }
+    ): EndlessRules = if (bossPresent) this else copy(elapsedDawn = elapsedDawn + dt)
 
-    override fun afterBossDefeated(world: World) {
-        world.score += GameCore.BOSS_BONUS
-        world.endless.nextBossAt = world.dawnClock + bossInterval(world)
-    }
+    override fun afterBossDefeated(
+        score: Int,
+        bossesDefeated: Int,
+    ): BossReward = BossReward.Reschedule(score + GameCore.BOSS_BONUS, this)
+
+    fun scheduleBoss(roll: Float): EndlessRules = copy(nextBossAt = dawnClock + bossInterval(roll))
 
     override fun afterStep(
-        world: World,
+        facts: StepFacts,
         dt: Float,
-    ) {
-        if (world.boss != null) return
-        val state = world.endless
-        if (!state.bossPending && world.dawnClock >= state.nextBossAt) state.bossPending = true
-        if (state.bossPending) {
-            // Walls already in the sky clear out before the boss arrives.
-            if (world.wallList.all { it.scored }) spawnBoss(world)
-            return
-        }
-        spawnWalls(world)
-    }
-
-    fun gustChance(world: World): Float = if (world.dawnClock < 25f) 0f else 0.06f + 0.10f * progress(world)
-
-    fun driftChance(world: World): Float = if (world.dawnClock < 60f) 0f else 0.12f + 0.23f * progress(world)
-
-    /** Clears the sky and brings a boss in right away. */
-    fun summon(
-        world: World,
-        kind: BossKind = nextBossKind(world),
-    ) {
-        if (world.boss != null) return
-        world.wallList.clear()
-        world.gustList.clear()
-        world.pulseList.clear()
-        spawnBoss(world, kind)
-    }
-
-    private fun spawnBoss(
-        world: World,
-        kind: BossKind = nextBossKind(world),
-    ) {
-        world.endless.bossPending = false
-        world.spawnBoss(kind)
-    }
-
-    /** Endless bosses escalate from the owl to the raven, then stay at the raven. */
-    private fun nextBossKind(world: World): BossKind = BossKind.entries[min(world.bossesDefeated, BossKind.entries.lastIndex)]
-
-    private fun bossInterval(world: World): Float =
-        GameCore.BOSS_MIN_INTERVAL + world.random.nextFloat() * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
-
-    private fun addIntroWalls(world: World) {
-        val introCenters = floatArrayOf(350f, 392f, 328f)
-        repeat(3) { index ->
-            world.wallList += Wall(world.nextWallId++, 340f + index * 400f, baseCenter = introCenters[index])
-        }
-    }
-
-    private fun spawnWalls(world: World) {
-        val state = world.endless
-        while ((world.wallList.lastOrNull()?.x ?: 0f) < GameCore.WIDTH + 560f) {
-            val progress = progress(world)
-            val chance = gustChance(world)
-            val gustBeforeWall = chance > 0f && !state.lastGapHadGust && world.random.nextFloat() < chance
-            val minSpacing =
-                if (gustBeforeWall) {
-                    GameCore.WALL_WIDTH + GUST_LEAD + GameCore.GUST_WIDTH + GameCore.GUST_RECOVERY_DISTANCE + 4f
-                } else {
-                    390f
-                }
-            val spacing = minSpacing + world.random.nextInt(0, 3) * 18f
-            val previousWall = world.wallList.lastOrNull()
-            // After a boss the sky is empty, so the next wall starts just off screen.
-            val previousX = previousWall?.x ?: (GameCore.WIDTH - 230f)
-            val nextX = previousX + spacing
-            val previousCenter = previousWall?.baseCenter ?: 350f
-            val drifting = driftChance(world).let { it > 0f && world.random.nextFloat() < it }
-            val amplitude = if (drifting) 28f + 30f * progress else 0f
-            val center =
-                (previousCenter + world.random.nextInt(-68, 69))
-                    .coerceIn(GameCore.TOP + 120f + amplitude, GameCore.BOTTOM - 120f - amplitude)
-            if (gustBeforeWall) {
-                world.gustList +=
-                    WindGust(
-                        previousX + GameCore.WALL_WIDTH + GUST_LEAD,
-                        GameCore.GUST_WIDTH,
-                        if (world.random.nextBoolean()) -1 else 1,
-                        world.nextWallId,
-                    )
+    ): ModeStep {
+        if (facts.bossPresent) return ModeStep.Apply(this)
+        if (bossPending || dawnClock >= nextBossAt) {
+            return if (facts.allWallsScored) {
+                summon(false, facts.bossesDefeated, clearSky = false)
+            } else {
+                ModeStep.Apply(if (bossPending) this else copy(bossPending = true))
             }
-            world.wallList +=
-                Wall(
-                    world.nextWallId++,
-                    nextX,
-                    baseCenter = center,
-                    weakHalfHeight = 80f - 44f * progress,
-                    openingHeight = 164f - 32f * progress,
-                    movement = if (drifting) WallMovement.DriftUntilCut(amplitude) else WallMovement.Stationary,
-                    driftPhase = if (drifting) world.random.nextFloat() * 6.283185f else 0f,
-                )
-            state.lastGapHadGust = gustBeforeWall
         }
+        return if (needsWall(facts.lastWall)) ModeStep.FillSky(this, facts.lastWall) else ModeStep.Apply(this)
     }
 
-    private companion object {
-        const val GUST_LEAD = 82f
+    fun gustChance(): Float = if (dawnClock < 25f) 0f else 0.06f + 0.10f * daylightProgress()
+
+    private fun driftChance(): Float = if (dawnClock < 60f) 0f else 0.12f + 0.23f * daylightProgress()
+
+    /** Decides which bird enters the sky. Immediate summons also clear the obstacles and pulses. */
+    fun summon(
+        bossPresent: Boolean,
+        bossesDefeated: Int,
+        kind: BossKind? = null,
+        clearSky: Boolean = true,
+    ): ModeStep.Apply {
+        if (bossPresent) return ModeStep.Apply(this)
+        val nextBoss = kind ?: BossKind.entries[min(bossesDefeated, BossKind.entries.lastIndex)]
+        return ModeStep.Apply(copy(bossPending = false), CompletionDecision.SpawnBoss(nextBoss, clearSky))
+    }
+
+    private fun introWalls(): List<WallPlacement> =
+        listOf(350f, 392f, 328f).mapIndexed { index, center -> WallPlacement(340f + index * 400f, center) }
+
+    fun nextWall(lastWall: WallAnchor?): WallPlan? {
+        if (!needsWall(lastWall)) return null
+        return WallPlan(
+            lastWall ?: WallAnchor(GameCore.WIDTH - 230f, 350f),
+            daylightProgress(),
+            gustChance = if (lastGapHadGust) 0f else gustChance(),
+            driftChance = driftChance(),
+        )
+    }
+
+    fun withWallPlaced(placement: WallPlacement): EndlessRules = copy(lastGapHadGust = placement.gust != null)
+
+    private fun needsWall(lastWall: WallAnchor?): Boolean = lastWall == null || lastWall.x < GameCore.WIDTH + 560f
+
+    companion object {
+        fun start(
+            mode: GameMode.Endless,
+            dawnSeconds: Float,
+            firstBossRoll: Float,
+        ): EndlessRules {
+            // Keep the accumulated clock in double precision and sample difficulty from its float view.
+            val elapsedDawn = mode.sunrise * dawnSeconds.toDouble() / 100
+            return EndlessRules(mode, dawnSeconds, elapsedDawn, elapsedDawn.toFloat() + bossInterval(firstBossRoll))
+        }
+
+        private fun bossInterval(roll: Float): Float =
+            GameCore.BOSS_MIN_INTERVAL + roll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
     }
 }
 
 /** Every bird in order on one life, with only the walls introduced by the birds. */
-internal data object RushRules : ModeRules() {
-    private val World.rush: ModeState.Rush get() = modeState as ModeState.Rush
-
-    override fun newState(): ModeState = ModeState.Rush()
-
-    override fun setUp(world: World) {
-        world.rush.breather = GameCore.RUSH_OPENING
-    }
-
-    override fun progress(world: World): Float = birdsCleared(world) / BossKind.entries.size
+internal data class RushRules(
+    val breather: Float = GameCore.RUSH_OPENING,
+) : ModeRules() {
+    override fun progress(flight: FlightProgress): Float = birdsCleared(flight) / BossKind.entries.size
 
     // Keep the original pace through the first three birds and hold it for Storm Crow.
-    override fun baseSpeed(world: World): Float = 110f + 100f * (birdsCleared(world) / BossKind.entries.lastIndex).coerceAtMost(1f)
+    override fun baseSpeed(flight: FlightProgress): Float =
+        110f + 100f * (birdsCleared(flight) / BossKind.entries.lastIndex).coerceAtMost(1f)
 
-    private fun birdsCleared(world: World): Float {
-        val partial = world.boss?.let { it.damage.toFloat() / it.kind.health } ?: 0f
-        return world.bossesDefeated + partial
+    private fun birdsCleared(flight: FlightProgress): Float {
+        val partial = flight.bossHealth?.let { flight.bossDamage.toFloat() / it } ?: 0f
+        return flight.bossesDefeated + partial
     }
 
-    override fun afterBossDefeated(world: World) {
-        world.score = world.bossesDefeated
-        world.rush.breather = GameCore.RUSH_BREATHER
-    }
+    override fun afterBossDefeated(
+        score: Int,
+        bossesDefeated: Int,
+    ): BossReward = BossReward.Apply(bossesDefeated, copy(breather = GameCore.RUSH_BREATHER))
 
     override fun afterStep(
-        world: World,
+        facts: StepFacts,
         dt: Float,
-    ) {
-        if (world.boss != null) return
-        if (world.bossesDefeated == BossKind.entries.size) {
-            world.win()
-            return
-        }
-        world.rush.breather -= dt
-        if (world.rush.breather <= 0f) world.spawnBoss(BossKind.entries[world.bossesDefeated])
+    ): ModeStep {
+        if (facts.bossPresent) return ModeStep.Apply(this)
+        if (facts.bossesDefeated == BossKind.entries.size) return ModeStep.Apply(this, CompletionDecision.Win)
+        val next = copy(breather = breather - dt)
+        val decision =
+            if (next.breather <= 0f) CompletionDecision.SpawnBoss(BossKind.entries[facts.bossesDefeated]) else CompletionDecision.KeepFlying
+        return ModeStep.Apply(next, decision)
     }
 }
 
@@ -290,28 +312,13 @@ internal data object RushRules : ModeRules() {
 internal class PracticeRules(
     private val practice: GameMode.Practice,
 ) : ModeRules() {
-    override fun newState(): ModeState = ModeState.None
-
-    override fun setUp(world: World) {
-        practice.walls.forEach { wall ->
-            world.wallList +=
-                Wall(
-                    world.nextWallId++,
-                    wall.x,
-                    gapCenter = if (wall.opened) wall.center else null,
-                    baseCenter = wall.center,
-                    openingHeight = wall.openingHeight,
-                )
-        }
-    }
+    override val opening =
+        ModeOpening.Layout(
+            WorldLayout(practice.walls.map { WallPlacement(it.x, it.center, openingHeight = it.openingHeight, opened = it.opened) }),
+        )
 
     // Practice stays at dusk: it has no sunrise and nothing to clear.
-    override fun progress(world: World): Float = 0f
+    override fun progress(flight: FlightProgress): Float = 0f
 
-    override fun baseSpeed(world: World): Float = practice.speed
-
-    override fun afterStep(
-        world: World,
-        dt: Float,
-    ) {}
+    override fun baseSpeed(flight: FlightProgress): Float = practice.speed
 }
