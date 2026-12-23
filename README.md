@@ -101,7 +101,7 @@ npm --prefix web run test:browser
 
 Use `bash ./gradlew -p web spotlessApply` to format Kotlin and `npm --prefix web run format` to format the handwritten web files. Kotlin compilation enables progressive mode and treats warnings as errors.
 
-The Node tests must cover at least 95% of lines in each of `GameCore.kt`, `BossFight.kt`, `ModeRules.kt`, `ScreenLayout.kt`, `Sunrise.kt`, and the agent CLI's `AgentRun.kt`, `AgentCli.kt`, and `Observation.kt`. `World.kt` has a 90% floor because Kotlin/JS source maps can count generated setters as uncovered lines. `web/tests/verify-coverage.js` holds each file's floor. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to each of those files and writes the report to `web/build/coverage/report/index.html`. The packaged CLI smoke test covers `NodeCli.kt`, which connects the CLI to Node's arguments and files.
+The Node tests must cover at least 95% of lines in each of `GameCore.kt`, `BossFight.kt`, `ModeRules.kt`, `WallPlan.kt`, `ScreenLayout.kt`, `Sunrise.kt`, and the agent CLI's `AgentRun.kt`, `AgentCli.kt`, and `Observation.kt`. `World.kt` has a 90% floor because Kotlin/JS source maps can count generated setters as uncovered lines. `web/tests/verify-coverage.js` holds each file's floor. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged Kotlin files. The check verifies that execution maps back to each of those files and writes the report to `web/build/coverage/report/index.html`. The packaged CLI smoke test covers `NodeCli.kt`, which connects the CLI to Node's arguments and files.
 
 On Windows, the same Node tests can pass while the coverage report shows several files below their floors. Use `./gradlew.bat -p web jsNodeTest` to check test results in PowerShell. If a local coverage gate fails, verify the result in Linux CI or run `npm --prefix web run test:coverage` from a Linux checkout, including one inside WSL with Linux Java and Node.
 
@@ -112,6 +112,12 @@ Browser tests cover keyboard and touch controls, clearing a wall and restarting,
 - **Unit tests** cover exact boundaries and known bugs. Keep a focused regression test for a specific failure. [World unit tests](web/core/src/jsTest/kotlin/com/skywright/game/world/WorldTest.kt)
 - **Property tests** check invariants and expected postconditions of a public contract. Generate inputs and action sequences that meet the preconditions and exercise meaningfully different cases. Check invariants after each action when intermediate state matters. [World property tests](web/core/src/jsTest/kotlin/com/skywright/game/world/WorldPropertyTest.kt)
 - **Golden flights** are end-to-end tests of the simulation. They run seeded flights with scripted inputs and compare gameplay checkpoints to catch unintended behavior changes. Extend the flights as gameplay is added, and update the affected expectations when gameplay changes intentionally. [GoldenFlightTest](web/core/src/jsTest/kotlin/com/skywright/game/GoldenFlightTest.kt)
+
+### Mode strategies
+
+Strategy functions take the flight facts they need and return a value, a decision, or replacement rules with the next mode state. For example, Campaign computes progress from the score and boss damage, and Endless returns the next dawn clock or requests a boss spawn. `GameCore` calls the strategy at the appropriate point in the tick, stores the returned rules, and applies decisions through `World`. [ModeRules](web/core/src/jsMain/kotlin/com/skywright/game/ModeRules.kt)
+
+The core owns the seeded random stream. Wall plans describe the odds for optional draws and turn the sampled choices into a layout. Preserve the draw order when changing how the core interprets those plans. Property tests exercise rule inputs, decisions, and next state directly. Golden flights cover the order in which the core applies the results. [Rule property tests](web/core/src/jsTest/kotlin/com/skywright/game/rules)
 
 ## Deploy
 

@@ -16,6 +16,7 @@ const gated = {
   "core/src/jsMain/kotlin/com/skywright/game/GameCore.kt": DEFAULT_LINES,
   "core/src/jsMain/kotlin/com/skywright/game/BossFight.kt": DEFAULT_LINES,
   "core/src/jsMain/kotlin/com/skywright/game/ModeRules.kt": DEFAULT_LINES,
+  "core/src/jsMain/kotlin/com/skywright/game/WallPlan.kt": DEFAULT_LINES,
   // World is mostly properties with internal setters. Kotlin/JS generates a setter
   // function for each, the core writes the fields directly, and the source map
   // charges those never-called setters to the declaration lines. Its floor sits

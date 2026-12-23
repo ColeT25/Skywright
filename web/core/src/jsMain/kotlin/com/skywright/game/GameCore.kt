@@ -252,10 +252,17 @@ class GameCore internal constructor(
     private val random = newRandom(seed)
 
     /** How this run's mode plays, consulted wherever modes differ. */
-    internal val rules = ModeRules.of(mode, dawnSeconds, random)
+    internal var rules = ModeRules.of(mode, dawnSeconds, firstBossRoll = if (mode is GameMode.Endless) random.nextFloat() else 0f)
+        private set
 
     /** The shared simulation state, initialized with this mode's opening layout. */
-    val world = World(rules.initialLayout)
+    val world = World(openingLayout())
+
+    private fun openingLayout(): WorldLayout =
+        when (val opening = rules.opening) {
+            is ModeOpening.Layout -> opening.layout
+            is ModeOpening.GenerateWalls -> WorldLayout(buildList { rules = fillSky(opening.rules, null) { add(it) } })
+        }
 
     /**
      * Everything that has happened since the last call, oldest first, for the
@@ -264,14 +271,14 @@ class GameCore internal constructor(
     fun takeEvents(): List<GameEvent> = world.takeEvents()
 
     /** How far through the flight the run is, from 0 to 1: toward dawn, through a level, or through the birds. */
-    fun progress(): Float = rules.progress(world)
+    fun progress(): Float = rules.progress(flightProgress())
 
     /** Walls cleared plus the fraction of the way to the next authored wall; for levels, otherwise the score. */
-    fun campaignWallProgress(): Float = rules.wallProgress(world)
+    fun campaignWallProgress(): Float = rules.wallProgress(world.score, world.distanceTravelled)
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
     fun baseWallSpeed(): Float {
-        val speed = rules.baseSpeed(world)
+        val speed = rules.baseSpeed(flightProgress())
         val boss = world.boss
         if (boss?.inIntermission == true) return min(speed, BossFight.GAUNTLET_MAX_BASE_SPEED)
         return speed * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
@@ -281,6 +288,11 @@ class GameCore internal constructor(
 
     /** Endless only: seconds left until dawn. */
     fun secondsToDawn(): Int = rules.secondsToDawn()
+
+    private fun flightProgress(): FlightProgress {
+        val boss = world.boss
+        return FlightProgress(world.score, world.bossesDefeated, boss?.damage ?: 0, boss?.kind?.health)
+    }
 
     fun start() {
         if (world.phase != GamePhase.READY) return
@@ -344,7 +356,7 @@ class GameCore internal constructor(
     fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || dt <= 0f) return
         world.flightSeconds += dt
-        rules.beforeStep(world.boss != null, dt)
+        rules = rules.beforeStep(world.boss != null, dt)
         world.guideLife = max(0f, world.guideLife - dt)
         world.moth.shotCooldown = max(0f, world.moth.shotCooldown - dt)
         if (world.moth.pressed && !world.moth.gliding) {
@@ -430,9 +442,69 @@ class GameCore internal constructor(
         if (world.boss?.gone == true) {
             world.boss = null
             world.bossesDefeated++
-            rules.afterBossDefeated(world)
+            val reward = rules.afterBossDefeated(world.score, world.bossesDefeated)
+            world.score = reward.score
+            rules =
+                when (reward) {
+                    is BossReward.Apply -> reward.rules
+                    is BossReward.Reschedule -> reward.rules.scheduleBoss(random.nextFloat())
+                }
         }
-        rules.afterStep(world, dt)
+        val facts =
+            StepFacts(
+                world.score,
+                world.boss != null,
+                world.bossesDefeated,
+                world.walls.all { it.scored },
+                world.walls.lastOrNull()?.let { WallAnchor(it.x, it.baseCenter) },
+            )
+        applyModeStep(rules.afterStep(facts, dt))
+    }
+
+    /** Immediately brings a bird into an Endless flight for play-testing. */
+    internal fun summonEndlessBoss(kind: BossKind? = null) {
+        val endless = rules as? EndlessRules ?: return
+        applyModeStep(endless.summon(world.boss != null, world.bossesDefeated, kind))
+    }
+
+    private fun applyModeStep(step: ModeStep) {
+        when (step) {
+            is ModeStep.Apply -> {
+                rules = step.rules
+                when (val decision = step.decision) {
+                    CompletionDecision.KeepFlying -> Unit
+                    is CompletionDecision.SpawnBoss -> {
+                        if (decision.clearSky) world.clearSky()
+                        world.spawnBoss(decision.kind)
+                    }
+                    CompletionDecision.Win -> world.win()
+                }
+            }
+            is ModeStep.FillSky -> rules = fillSky(step.rules, step.lastWall, world::addWall)
+        }
+    }
+
+    private fun fillSky(
+        startingRules: EndlessRules,
+        lastWall: WallAnchor?,
+        addWall: (WallPlacement) -> Unit,
+    ): EndlessRules {
+        var rules = startingRules
+        var anchor = lastWall
+        while (true) {
+            val plan = rules.nextWall(anchor) ?: return rules
+            // Sample the requested variations in order from the flight's gameplay stream.
+            val hasGust = plan.gustChance > 0f && random.nextFloat() < plan.gustChance
+            val spacingChoice = random.nextInt(0, 3)
+            val drifts = plan.driftChance > 0f && random.nextFloat() < plan.driftChance
+            val centerOffset = random.nextInt(-68, 69)
+            val gustDirection = if (hasGust) (if (random.nextBoolean()) -1 else 1) else null
+            val driftPhaseRoll = if (drifts) random.nextFloat() else null
+            val placement = plan.place(spacingChoice, centerOffset, gustDirection, driftPhaseRoll)
+            addWall(placement)
+            anchor = WallAnchor(placement.x, placement.center)
+            rules = rules.withWallPlaced(placement)
+        }
     }
 
     private fun advancePulse(dt: Float) {

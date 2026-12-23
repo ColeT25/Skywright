@@ -22,7 +22,7 @@ class GameCoreTest {
         val shortcut =
             GameCore().apply {
                 start()
-                summonBoss(EnrageableBoss.NIGHT_RAVEN)
+                summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
                 world.boss?.provoke()
             }
         val direct = GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)))
@@ -48,7 +48,7 @@ class GameCoreTest {
         assertTrue(wall.pulsePending)
         assertEquals(wall.id, pulse.targetId)
 
-        game.summonBoss()
+        game.summonEndlessBoss()
 
         assertNotNull(game.world.boss)
         assertFalse(wall.pulsePending)
@@ -411,7 +411,6 @@ class GameCoreTest {
         val game = GameCore(seed = seed)
         val pilot = TestPilot()
         val world = game.world
-        val rules = game.endlessRules
         game.start()
         var failureState: String? = null
         var heldFrames = 0
@@ -426,6 +425,7 @@ class GameCoreTest {
                 val hadBoss = world.boss != null
                 val scoreBefore = world.score
                 game.update(1f / 60f)
+                val rules = game.endlessRules
                 val boss = world.boss
                 if (!hadBoss && boss != null) {
                     if (firstBossAt == null) firstBossAt = rules.dawnClock
@@ -483,7 +483,7 @@ class GameCoreTest {
     @Test fun releasingWithOnlyABossInViewFiresAtIt() {
         val game = GameCore()
         game.start()
-        game.summonBoss()
+        game.summonEndlessBoss()
         assertTrue(game.world.walls.isEmpty())
         val boss = checkNotNull(game.world.boss)
         assertFalse(game.world.canFire(), "The boss is still off screen")
@@ -496,7 +496,7 @@ class GameCoreTest {
         assertTrue(game.world.canFire())
         assertEquals(boss.x - boss.radius, game.world.aimX())
         assertEquals(boss.aligned(game.world.moth.y), game.world.aimAligned())
-        game.summonBoss()
+        game.summonEndlessBoss()
         assertEquals(boss, game.world.boss, "Summoning again keeps the current fight")
 
         game.beginPress()
@@ -517,7 +517,7 @@ class GameCoreTest {
     @Test fun stayingInTheDiveLaneEndsTheRun() {
         val game = GameCore()
         game.start()
-        game.summonBoss()
+        game.summonEndlessBoss()
         repeat(1_200) {
             if (game.world.phase == GamePhase.PLAYING) {
                 if (game.world.moth.y > 300f && game.world.moth.vy > 0f) game.flap()
@@ -629,7 +629,7 @@ class GameCoreTest {
                     override fun nextBits(bitCount: Int) = if (direction < 0 && bitCount == 1) 1 else 0
                 }
             val game = GameCore(GameMode.Endless(), 0, 300f) { windDirection }
-            game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
+            game.summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
             game.start()
             repeat(120) { tick ->
                 if (game.world.gusts.isEmpty()) {
@@ -646,7 +646,7 @@ class GameCoreTest {
     @Test fun anEnragedBossBlowsAwayDraftsAlreadyInTheSky() {
         val game = GameCore()
         game.start()
-        game.summonBoss(EnrageableBoss.NIGHT_RAVEN)
+        game.summonEndlessBoss(EnrageableBoss.NIGHT_RAVEN)
         val draft = WindGust(GameCore.BIRD_X - 20f, 400f, 1, 0)
         game.world.addGust(draft)
         game.update(1f / 60f)
@@ -957,12 +957,6 @@ class GameCoreTest {
         val before = game.world.moth.y
         game.update(step)
         return (game.world.moth.y - before) / step - game.world.moth.vy
-    }
-
-    /** Endless only: clears the sky and brings a bird in now, through the Endless rules. */
-    private fun GameCore.summonBoss(kind: BossKind? = null) {
-        val endless = endlessRules
-        if (kind == null) endless.summon(world) else endless.summon(world, kind)
     }
 
     private fun GameCore.gustChance(): Float = endlessRules.gustChance()
