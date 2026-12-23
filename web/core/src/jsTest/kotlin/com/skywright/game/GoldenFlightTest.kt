@@ -27,8 +27,6 @@ class GoldenFlightTest {
         val name: String,
         val frames: Int,
         val make: () -> GameCore,
-        /** Runs after start and before the first frame. */
-        val prepare: (GameCore) -> Unit = {},
         /** Makes a fresh player for each flight; it plays one frame per call, as [TestPilot.guide] does. */
         val controller: () -> (game: GameCore, frame: Int, held: Int) -> Int = { TestPilot()::guide },
     )
@@ -59,7 +57,7 @@ class GoldenFlightTest {
                     { GameCore(GameMode.Practice(listOf(PracticeWall(260f, 350f, 246f, opened = true))), 19) },
                 ),
                 // The pilot only taps and makes short holds, so cover long glides and the glide boost separately.
-                Flight("endless long glides", 3_600, { GameCore(seed = 7) }, { it.invincible = true }, { ::longGlides }),
+                Flight("endless long glides", 3_600, { GameCore(seed = 7, invincible = true) }, { ::longGlides }),
             )
 
     /** Two games of the same mode and seed are two runs of the same flight: nothing else may change them. */
@@ -90,7 +88,6 @@ class GoldenFlightTest {
     private fun fly(flight: Flight): List<String> {
         val game = flight.make()
         game.start()
-        flight.prepare(game)
         val hash = Fnv1a()
         val checkpoints = mutableListOf<String>()
         val play = flight.controller()

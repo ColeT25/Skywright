@@ -10,6 +10,7 @@ data class FlightFrame(
     val distanceTravelled: Float,
     val wallSpeed: Float,
     val progress: Float,
+    /** Campaign walls cleared plus fractional progress to the next wall. Other modes report the score. */
     val campaignWallProgress: Float,
     val secondsToDawn: Int,
     val moth: MothView,

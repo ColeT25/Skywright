@@ -112,12 +112,14 @@ data class MoveStart(
 
 /**
  * Drives a [GameCore] one command at a time at the browser's fixed 60 Hz step.
- * The recorded [inputs] and [tick] fully describe a run, because the
- * simulation is deterministic: [replay] rebuilds the same state from them.
+ * [replay] uses the setup, recorded [inputs], and [tick] to rebuild a CLI flight.
  */
-class AgentRun(
+class AgentRun internal constructor(
     val setup: RunSetup,
+    invincible: Boolean,
 ) {
+    constructor(setup: RunSetup) : this(setup, invincible = false)
+
     companion object {
         const val TICKS_PER_SECOND = 60
         const val STEP = 1f / TICKS_PER_SECOND
@@ -152,7 +154,7 @@ class AgentRun(
     }
 
     // Starting flaps once; that is part of the start, not a move.
-    val core: GameCore = GameCore(setup.mode, setup.seed).apply { start() }.also { it.takeEvents() }
+    val core: GameCore = GameCore(setup.mode, setup.seed, invincible = invincible).apply { start() }.also { it.takeEvents() }
 
     var tick = 0
         private set

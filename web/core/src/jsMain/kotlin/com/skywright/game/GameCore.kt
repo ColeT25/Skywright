@@ -258,19 +258,22 @@ internal fun advanceMothMotion(
  * Fixed-step simulation of one run of [mode], driven by the browser game loop
  * or the agent CLI. A game is one run: a new run is a new GameCore, so nothing
  * can carry over from the last one. The run draws its randomness from [seed],
- * so the same mode, seed and inputs always play out the same way.
+ * so the same configuration, seed and inputs always play out the same way.
  */
 class GameCore internal constructor(
     val mode: GameMode,
     seed: Int,
     dawnSeconds: Float,
+    private val invincible: Boolean = false,
     /** Makes a run's random source from its seed. Tests can supply a scripted one. */
     newRandom: (seed: Int) -> Random,
 ) {
+    /** Set [invincible] to ignore collisions for play-testing. */
     constructor(
         mode: GameMode = GameMode.Endless(),
         seed: Int = DEFAULT_SEED,
-    ) : this(mode, seed, DAWN_SECONDS, { Random(it) })
+        invincible: Boolean = false,
+    ) : this(mode, seed, DAWN_SECONDS, invincible, { Random(it) })
 
     /** The seed this run draws its randomness from. */
     val seed = seed
@@ -283,36 +286,34 @@ class GameCore internal constructor(
         const val BIRD_X = 96f
         const val BIRD_RADIUS = 12f
         const val WALL_WIDTH = 52f
-        const val PULSE_SPEED = 520f
         const val GRAVITY = 850f
         const val FLAP_SPEED = -280f
         const val HOLD_SECONDS = 0.18f
-        const val SHOT_COOLDOWN = 0.9f
-        const val GLIDE_GRAVITY = 365f
-        const val GLIDE_FALL_LIMIT = 195f
-        const val GLIDE_BOOST_MAX = 40f
-        const val GLIDE_BOOST_ACCEL = 30f
-        const val GLIDE_BOOST_DECEL = 100f
-        const val GUST_WIDTH = 112f
-        const val GUST_DRIFT = 205f
-        const val GUST_RECOVERY_DISTANCE = 350f
-        const val DRIFT_RATE = 1.7f
-        const val BOSS_BONUS = 5
-        const val BOSS_TARGET = -1
-        const val BOSS_MIN_INTERVAL = 120f
-        const val BOSS_MAX_INTERVAL = 180f
-        const val RUSH_OPENING = 1f
-        const val ENRAGED_SCROLL = 0.6f
-        const val GUST_DISPERSE_SECONDS = 0.5f
-        const val RUSH_BREATHER = 2.5f
-        private const val DAWN_SECONDS = 300f
 
         /** The seed a flight uses when none is chosen. */
         const val DEFAULT_SEED = 19
-    }
 
-    /** Play-testing aid: collisions are ignored so every attack can be watched. */
-    var invincible = false
+        internal const val PULSE_SPEED = 520f
+        internal const val SHOT_COOLDOWN = 0.9f
+        internal const val GLIDE_GRAVITY = 365f
+        internal const val GLIDE_FALL_LIMIT = 195f
+        internal const val GLIDE_BOOST_MAX = 40f
+        internal const val GLIDE_BOOST_ACCEL = 30f
+        internal const val GLIDE_BOOST_DECEL = 100f
+        internal const val GUST_WIDTH = 112f
+        internal const val GUST_DRIFT = 205f
+        internal const val GUST_RECOVERY_DISTANCE = 350f
+        internal const val DRIFT_RATE = 1.7f
+        internal const val BOSS_BONUS = 5
+        internal const val BOSS_TARGET = -1
+        internal const val BOSS_MIN_INTERVAL = 120f
+        internal const val BOSS_MAX_INTERVAL = 180f
+        internal const val RUSH_OPENING = 1f
+        internal const val ENRAGED_SCROLL = 0.6f
+        internal const val GUST_DISPERSE_SECONDS = 0.5f
+        internal const val RUSH_BREATHER = 2.5f
+        private const val DAWN_SECONDS = 300f
+    }
 
     private val random = newRandom(seed)
 
@@ -352,7 +353,7 @@ class GameCore internal constructor(
             distanceTravelled = world.distanceTravelled,
             wallSpeed = wallSpeed(),
             progress = progress(),
-            campaignWallProgress = campaignWallProgress(),
+            campaignWallProgress = rules.wallProgress(score, world.distanceTravelled),
             secondsToDawn = secondsToDawn(),
             moth = MothView(world.moth.y, world.moth.vy, world.moth.gliding),
             aim = aimState(),
@@ -412,23 +413,20 @@ class GameCore internal constructor(
     fun takeEvents(): List<GameEvent> = world.takeEvents()
 
     /** How far through the flight the run is, from 0 to 1: toward dawn, through a level, or through the birds. */
-    fun progress(): Float = rules.progress(flightProgress())
-
-    /** Walls cleared plus the fraction of the way to the next authored wall; for levels, otherwise the score. */
-    fun campaignWallProgress(): Float = rules.wallProgress(world.score, world.distanceTravelled)
+    internal fun progress(): Float = rules.progress(flightProgress())
 
     /** An enraged boss whips the sky past faster, carrying its drafts with it. */
-    fun baseWallSpeed(): Float {
+    internal fun baseWallSpeed(): Float {
         val speed = rules.baseSpeed(flightProgress())
         val boss = world.boss
         if (boss?.inIntermission == true) return min(speed, BossFight.GAUNTLET_MAX_BASE_SPEED)
         return speed * (1f + ENRAGED_SCROLL * (boss?.fury ?: 0f))
     }
 
-    fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
+    internal fun wallSpeed(): Float = baseWallSpeed() + world.moth.glideBoost
 
     /** Endless only: seconds left until dawn. */
-    fun secondsToDawn(): Int = rules.secondsToDawn()
+    internal fun secondsToDawn(): Int = rules.secondsToDawn()
 
     private fun flightProgress(): FlightProgress {
         val boss = world.boss

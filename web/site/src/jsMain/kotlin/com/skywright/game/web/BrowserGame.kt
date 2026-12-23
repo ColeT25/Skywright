@@ -96,8 +96,8 @@ private class BrowserGame(
         return if (rushUnlocked && saved == raven.index + 1) saved + 1 else saved
     }
 
-    /** The `?god` play-testing aid, applied to every game the browser starts. */
-    private var godMode = false
+    /** The localhost `?god` play-testing aid for regular flights. */
+    private val godMode = devParams?.has("god") == true
 
     /** The one game on screen: the player's flight, the main menu's idle game, or a tutorial attempt. */
     private var game = newGame()
@@ -218,10 +218,6 @@ private class BrowserGame(
                 game = newGame(GameMode.Endless(opener = opener))
                 runAction()
             }
-        }
-        if (params.has("god")) {
-            godMode = true
-            game.invincible = true
         }
     }
 
@@ -450,7 +446,7 @@ private class BrowserGame(
     }
 
     /** A new game of [mode], with the seed the browser flies it with. */
-    private fun newGame(mode: GameMode = GameMode.Endless()): GameCore = GameCore(mode, seedFor(mode)).apply { invincible = godMode }
+    private fun newGame(mode: GameMode = GameMode.Endless()): GameCore = GameCore(mode, seedFor(mode), invincible = godMode)
 
     /** Starts a new run of the flight that just ended. */
     private fun flyAgain() {
@@ -657,7 +653,7 @@ private class BrowserGame(
             when {
                 campaignDone -> "Boss rush unlocked on the main menu."
                 level != null -> "${level.code} ${level.title}"
-                else -> "Sunrise ${(game.progress() * 100).toInt()}% · Best $savedBest$bosses"
+                else -> "Sunrise ${(game.frame().progress * 100).toInt()}% · Best $savedBest$bosses"
             }
     }
 

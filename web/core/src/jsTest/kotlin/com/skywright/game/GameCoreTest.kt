@@ -361,6 +361,17 @@ class GameCoreTest {
         assertEquals(listOf(GameEvent.HIT), game.takeEvents())
     }
 
+    @Test fun aFlightConfiguredAsInvincibleIgnoresWallContact() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(105f, 350f, 164f))), invincible = true)
+        game.start()
+        game.takeEvents()
+
+        game.update(1f / 60f)
+
+        assertEquals(GamePhase.PLAYING, game.phase)
+        assertTrue(game.takeEvents().isEmpty())
+    }
+
     @Test fun aimingAtVisibleWeakBandsCanClearSeveralWalls() {
         val game = GameCore()
         val pilot = TestPilot()
@@ -759,11 +770,10 @@ class GameCoreTest {
 
     @Test fun stormCrowReturnsOnlyAfterTheLastGauntletWallAndRecovery() {
         val crow = EnrageableBoss.STORM_CROW
-        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(crow)))
+        val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(crow)), invincible = true)
         val world = game.world
         val boss = assertNotNull(world.boss)
         val step = 1f / 60f
-        game.invincible = true
         game.start()
 
         fun advanceUntil(state: BossState) {
