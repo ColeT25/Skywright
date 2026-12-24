@@ -4,7 +4,7 @@
 // Build it first with `bash ./gradlew -p web agentDistribution`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,33 @@ try {
     turnTicks: 9,
     turnMs: 150,
   });
+
+  // Frozen from the packaged CLI at 81e0ccd after clearing the first wall.
+  const savedSession = "restored-session.json";
+  copyFileSync(
+    new URL("./fixtures/agent-session-v1.json", import.meta.url),
+    join(scratch, savedSession),
+  );
+  const restored = runInSession(savedSession, "state");
+  assert.equal(restored.state.flight, "1-1 First Flight");
+  assert.equal(restored.state.phase, "playing");
+  assert.equal(restored.state.score, "1/6 walls");
+  assert.equal(restored.state.timeMs, 2750);
+  assert.equal(restored.state.moth.y, 398);
+  assert.deepEqual(restored.state.events, ["score", "flap"]);
+
+  const continued = runInSession(savedSession, "flap");
+  assert.equal(continued.state.phase, "playing");
+  assert.equal(continued.state.score, "1/6 walls");
+  assert.equal(continued.state.timeMs, 2900);
+  assert.equal(continued.state.moth.y, 366.6);
+  assert.deepEqual(continued.state.events, ["flap"]);
+  assert.deepEqual(continued.session.inputs, [
+    ...restored.session.inputs,
+    [174, 1],
+    [174, 0],
+  ]);
+  assert.deepEqual(runInSession(savedSession, "state").state, continued.state);
 
   const separate = run("new", "rush", "--free", "--session", "other.json");
   assert.equal(separate.code, 0, separate.stderr);
