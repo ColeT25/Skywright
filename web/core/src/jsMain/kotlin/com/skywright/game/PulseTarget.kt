@@ -47,12 +47,12 @@ internal fun resolveWallPulse(
     weakHalfHeight: Float,
 ): PulseResult {
     val reachedWall = pulseX >= wallX
-    val canCut = wallX > GameCore.BIRD_X + GameCore.BIRD_RADIUS && !wallIsOpen
+    val canCut = wallX > Moth.X + Moth.RADIUS && !wallIsOpen
     return when {
         !reachedWall -> PulseResult.InFlight
         !canCut -> PulseResult.Spent
         abs(pulseY - weakCenter) <= weakHalfHeight -> PulseResult.Hit(wallX, weakCenter, GameEvent.OPEN)
-        else -> PulseResult.Miss(wallX, pulseY.coerceIn(GameCore.TOP, GameCore.BOTTOM))
+        else -> PulseResult.Miss(wallX, pulseY.coerceIn(Playfield.TOP, Playfield.BOTTOM))
     }
 }
 
@@ -62,11 +62,15 @@ internal class Pulse(
     x: Float,
     val y: Float,
 ) {
+    companion object {
+        const val SPEED = 520f
+    }
+
     var x = x
         private set
 
     fun advance(dt: Float) {
-        x += GameCore.PULSE_SPEED * dt
+        x += SPEED * dt
     }
 
     override fun toString(): String = "Pulse(target=$target, x=$x, y=$y)"

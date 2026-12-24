@@ -1,10 +1,11 @@
 package com.skywright.game.world
 
 import com.skywright.game.BossKind
-import com.skywright.game.GameCore
 import com.skywright.game.GustPlacement
+import com.skywright.game.Moth
 import com.skywright.game.Wall
 import com.skywright.game.WallPlacement
+import com.skywright.game.WindGust
 import com.skywright.game.World
 import com.skywright.game.assertInvariants
 import com.skywright.game.checkProperty
@@ -45,8 +46,8 @@ class WorldSequencePropertyTest {
         val targetWall = pulse?.target as? Wall
         when (operation) {
             is Operation.AddWall -> {
-                val x = (wallsBefore.lastOrNull()?.x ?: GameCore.BIRD_X) + operation.spacing
-                val gustX = x - GameCore.GUST_RECOVERY_DISTANCE - GameCore.GUST_WIDTH
+                val x = (wallsBefore.lastOrNull()?.x ?: Moth.X) + operation.spacing
+                val gustX = x - WallPlacement.GUST_RECOVERY_DISTANCE - WindGust.DEFAULT_WIDTH
                 val gust = operation.gustDirection?.let { GustPlacement(gustX, it) }
                 world.addWall(WallPlacement(x, operation.center, opened = operation.opened, gust = gust))
 

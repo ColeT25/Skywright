@@ -116,8 +116,8 @@ class BossFightPropertyTest {
         ) { (mothY, draft, distance) ->
             val gap = volleyGapFor(mothY, draft, distance)
 
-            val lowestGap = GameCore.TOP + 100f
-            val highestGap = GameCore.BOTTOM - 100f
+            val lowestGap = Playfield.TOP + 100f
+            val highestGap = Playfield.BOTTOM - 100f
             assertTrue(gap in lowestGap..highestGap, "The opening stays inside the sky: $gap")
             if (gap > lowestGap && gap < highestGap) assertEquals(distance, abs(gap - mothY), "The moth moves the full distance")
             if (draft < 0) assertTrue(gap <= maxOf(mothY, lowestGap), "The opening is the way an updraft pushes")
@@ -143,8 +143,8 @@ class BossFightPropertyTest {
 
             assertTrue(vx < 0f, "A blast flies toward the moth")
             assertEquals(BossFight.BLAST_SPEED, hypot(vx, vy), 0.01f)
-            val aimedAt = mothY.coerceIn(GameCore.TOP + BossFight.SHOT_RADIUS, GameCore.BOTTOM - BossFight.SHOT_RADIUS)
-            val crossesAt = fromY + vy * (GameCore.BIRD_X - fromX) / vx
+            val aimedAt = mothY.coerceIn(Playfield.TOP + BossFight.SHOT_RADIUS, Playfield.BOTTOM - BossFight.SHOT_RADIUS)
+            val crossesAt = fromY + vy * (Moth.X - fromX) / vx
             assertEquals(aimedAt, crossesAt, 0.01f)
         }
     }

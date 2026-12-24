@@ -34,8 +34,8 @@ class PulseTargetContractTest {
                 assertNotEquals(before, target.toString(), "A hit changes its target")
             } else {
                 val miss = assertIs<PulseResult.Miss>(result)
-                assertTrue(miss.x <= GameCore.WIDTH, "The miss shows on screen: $miss")
-                assertTrue(miss.y in GameCore.TOP..GameCore.BOTTOM, "The miss shows in the sky: $miss")
+                assertTrue(miss.x <= Playfield.WIDTH, "The miss shows on screen: $miss")
+                assertTrue(miss.y in Playfield.TOP..Playfield.BOTTOM, "The miss shows in the sky: $miss")
             }
         }
     }
@@ -74,7 +74,7 @@ class PulseTargetContractTest {
                 if (alreadyOpen) {
                     WallPlacement(300f, 350f, opened = true)
                 } else {
-                    WallPlacement(GameCore.BIRD_X + GameCore.BIRD_RADIUS, 350f)
+                    WallPlacement(Moth.X + Moth.RADIUS, 350f)
                 }
             val wall = World(WorldLayout(walls = listOf(placement))).walls.single()
             val before = wall.toString()
@@ -93,13 +93,13 @@ class PulseTargetContractTest {
         ) { (kind, pulseY) ->
             // A bird still flying in is beyond the edge of the screen and out of reach.
             val bird = BossFight(kind)
-            assertTrue(bird.x > GameCore.WIDTH && !bird.hittable())
+            assertTrue(bird.x > Playfield.WIDTH && !bird.hittable())
             val before = bird.toString()
 
             val miss = assertIs<PulseResult.Miss>(bird.receivePulse(bird.aimFrom(pulseY).x, pulseY))
 
-            assertEquals(GameCore.WIDTH, miss.x)
-            assertTrue(miss.y in GameCore.TOP..GameCore.BOTTOM, "The miss shows in the sky: $miss")
+            assertEquals(Playfield.WIDTH, miss.x)
+            assertTrue(miss.y in Playfield.TOP..Playfield.BOTTOM, "The miss shows in the sky: $miss")
             assertEquals(before, bird.toString())
         }
     }

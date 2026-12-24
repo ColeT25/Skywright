@@ -20,7 +20,7 @@ class GameCorePropertyTest {
             val game = GameCore(GameMode.Practice(listOf(PracticeWall(input.wallX, 350f, 164f))))
             val step = 1f / 60f
             game.beginPress()
-            game.endPress(GameCore.HOLD_SECONDS)
+            game.endPress(GLIDE_HOLD_SECONDS)
             repeat(input.flyingFrames) { game.update(step) }
             assertTrue(game.world.moth.shotCooldown > 0f)
 
@@ -58,7 +58,7 @@ class GameCorePropertyTest {
             game.start()
             repeat(flapsBefore) { game.flap() }
             game.beginPress()
-            game.endPress(GameCore.HOLD_SECONDS)
+            game.endPress(GLIDE_HOLD_SECONDS)
             repeat(flapsAfter) { game.flap() }
             game.frame()
 

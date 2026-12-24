@@ -22,11 +22,11 @@ internal data class WallPlan(
             if (gustDirection == null) {
                 390f
             } else {
-                GameCore.WALL_WIDTH + GUST_LEAD + GameCore.GUST_WIDTH + GameCore.GUST_RECOVERY_DISTANCE + 4f
+                Wall.WIDTH + GUST_LEAD + WindGust.DEFAULT_WIDTH + WallPlacement.GUST_RECOVERY_DISTANCE + 4f
             }
         val spacing = minimumSpacing + spacingChoice * 18f
         val amplitude = if (driftPhaseRoll == null) 0f else 28f + 30f * difficulty
-        val center = (previous.center + centerOffset).coerceIn(GameCore.TOP + 120f + amplitude, GameCore.BOTTOM - 120f - amplitude)
+        val center = (previous.center + centerOffset).coerceIn(Playfield.TOP + 120f + amplitude, Playfield.BOTTOM - 120f - amplitude)
         return WallPlacement(
             previous.x + spacing,
             center,
@@ -34,7 +34,7 @@ internal data class WallPlan(
             openingHeight = 164f - 32f * difficulty,
             movement = if (driftPhaseRoll == null) WallMovement.Stationary else WallMovement.DriftUntilCut(amplitude),
             driftPhase = (driftPhaseRoll ?: 0f) * 6.283185f,
-            gust = gustDirection?.let { GustPlacement(previous.x + GameCore.WALL_WIDTH + GUST_LEAD, it) },
+            gust = gustDirection?.let { GustPlacement(previous.x + Wall.WIDTH + GUST_LEAD, it) },
         )
     }
 

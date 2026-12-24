@@ -22,9 +22,9 @@ class ScreenLayout private constructor(
             safeTopPixels: Int = 0,
         ): ScreenLayout {
             require(width > 0 && height > 0)
-            val scale = minOf(width / GameCore.WIDTH, height / GameCore.HEIGHT)
-            val offsetX = (width - GameCore.WIDTH * scale) / 2f
-            val offsetY = (height - GameCore.HEIGHT * scale) / 2f
+            val scale = minOf(width / Playfield.WIDTH, height / Playfield.HEIGHT)
+            val offsetX = (width - Playfield.WIDTH * scale) / 2f
+            val offsetY = (height - Playfield.HEIGHT * scale) / 2f
             val top = -offsetY / scale
             // Move the HUD into the extra sky while leaving room for a camera cutout.
             val hudShift = maxOf(top.coerceAtLeast(-25f), top + safeTopPixels / scale - 4f)

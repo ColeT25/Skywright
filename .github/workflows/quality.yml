@@ -33,6 +33,9 @@ jobs:
       - name: Check web formatting
         working-directory: web
         run: npm run format:check
+      - name: Lint handwritten JavaScript and browser tests
+        working-directory: web
+        run: npm run lint
       - name: Check Kotlin, build the site, and measure test coverage
         run: |
           bash web/with-build-java.sh bash -e -c '

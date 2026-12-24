@@ -3,10 +3,11 @@ package com.skywright.game.world
 import com.skywright.game.BossKind
 import com.skywright.game.BossState
 import com.skywright.game.EnrageableBoss
-import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
+import com.skywright.game.Wall
 import com.skywright.game.WallPlacement
 import com.skywright.game.WindGust
 import com.skywright.game.World
@@ -94,7 +95,7 @@ class WorldPropertyTest {
             cases = 100,
             generate = { it.nextInt(8, 161).toFloat() },
         ) { gustWidth ->
-            val wallAtLine = World.OFFSCREEN_X - GameCore.WALL_WIDTH
+            val wallAtLine = World.OFFSCREEN_X - Wall.WIDTH
             val world =
                 World(
                     WorldLayout(walls = listOf(wallAtLine - 0.5f, wallAtLine, wallAtLine + 0.5f).map { WallPlacement(it, 350f) }),
@@ -102,8 +103,8 @@ class WorldPropertyTest {
             val gustAtLine = World.OFFSCREEN_X - gustWidth
             val pastLine = WindGust(gustAtLine - 0.5f, gustWidth, 1)
             val atLine = WindGust(gustAtLine, gustWidth, -1)
-            val faded = WindGust(GameCore.WIDTH, gustWidth, 1).fadedTo(0f)
-            val fading = WindGust(GameCore.WIDTH, gustWidth, -1).fadedTo(0.01f)
+            val faded = WindGust(Playfield.WIDTH, gustWidth, 1).fadedTo(0f)
+            val fading = WindGust(Playfield.WIDTH, gustWidth, -1).fadedTo(0.01f)
             listOf(pastLine, atLine, faded, fading).forEach(world::addGust)
 
             world.removeSpentObstacles()
@@ -137,7 +138,7 @@ class WorldPropertyTest {
             opened = random.nextBoolean(),
             gust =
                 if (random.nextBoolean()) {
-                    GustPlacement(x - GameCore.GUST_RECOVERY_DISTANCE - GameCore.GUST_WIDTH, if (random.nextBoolean()) 1 else -1)
+                    GustPlacement(x - WallPlacement.GUST_RECOVERY_DISTANCE - WindGust.DEFAULT_WIDTH, if (random.nextBoolean()) 1 else -1)
                 } else {
                     null
                 },

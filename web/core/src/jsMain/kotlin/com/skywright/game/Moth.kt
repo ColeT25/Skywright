@@ -3,8 +3,24 @@ package com.skywright.game
 import kotlin.math.max
 import kotlin.math.min
 
+/** Input held for this many seconds counts as a glide. */
+public const val GLIDE_HOLD_SECONDS: Float = 0.18f
+
 /** The moth: where it is, how it moves, and what the player's input is doing to it. */
 internal class Moth {
+    companion object {
+        const val X = 96f
+        const val RADIUS = 12f
+        const val GRAVITY = 850f
+        const val FLAP_SPEED = -280f
+        const val SHOT_COOLDOWN = 0.9f
+        const val GLIDE_GRAVITY = 365f
+        const val GLIDE_FALL_LIMIT = 195f
+        const val GLIDE_BOOST_MAX = 40f
+        const val GLIDE_BOOST_ACCEL = 30f
+        const val GLIDE_BOOST_DECEL = 100f
+    }
+
     var y = 350f
         private set
     var vy = 0f
@@ -20,9 +36,11 @@ internal class Moth {
     var pressTime = 0f
         private set
 
+    val shotCharge: Float get() = (1f - shotCooldown / SHOT_COOLDOWN).coerceIn(0f, 1f)
+
     /** Starts the recharge after a shot. */
     fun startRecharge() {
-        shotCooldown = GameCore.SHOT_COOLDOWN
+        shotCooldown = SHOT_COOLDOWN
     }
 
     fun moveBy(distance: Float) {
@@ -38,7 +56,7 @@ internal class Moth {
 
     /** Sends the moth upward, as a tap or the start of a hold does. */
     fun flap() {
-        vy = GameCore.FLAP_SPEED
+        vy = FLAP_SPEED
     }
 
     /** Starts counting a press, which becomes a glide once it's held long enough. */
@@ -83,16 +101,16 @@ internal fun advanceMothMotion(
     dt: Float,
 ): MothMotion {
     val nextPressTime = if (pressed && !gliding) pressTime + dt else pressTime
-    val startsGliding = pressed && !gliding && nextPressTime >= GameCore.HOLD_SECONDS
+    val startsGliding = pressed && !gliding && nextPressTime >= GLIDE_HOLD_SECONDS
     val nextGliding = gliding || startsGliding
     val initialVy = if (startsGliding) max(vy, -105f) else vy
     val nextBoost =
         if (nextGliding) {
-            min(GameCore.GLIDE_BOOST_MAX, glideBoost + GameCore.GLIDE_BOOST_ACCEL * dt)
+            min(Moth.GLIDE_BOOST_MAX, glideBoost + Moth.GLIDE_BOOST_ACCEL * dt)
         } else {
-            max(0f, glideBoost - GameCore.GLIDE_BOOST_DECEL * dt)
+            max(0f, glideBoost - Moth.GLIDE_BOOST_DECEL * dt)
         }
-    val gravity = if (nextGliding) GameCore.GLIDE_GRAVITY else GameCore.GRAVITY
-    val fallLimit = if (nextGliding) GameCore.GLIDE_FALL_LIMIT else 430f
+    val gravity = if (nextGliding) Moth.GLIDE_GRAVITY else Moth.GRAVITY
+    val fallLimit = if (nextGliding) Moth.GLIDE_FALL_LIMIT else 430f
     return MothMotion(nextPressTime, nextGliding, nextBoost, min(fallLimit, initialVy + gravity * dt))
 }

@@ -2,9 +2,9 @@ package com.skywright.game
 
 import kotlin.random.Random
 
-enum class GamePhase { READY, PLAYING, PAUSED, OVER, WON }
+public enum class GamePhase { READY, PLAYING, PAUSED, OVER, WON }
 
-enum class GameEvent {
+public enum class GameEvent {
     FLAP,
     FIRE,
     OPEN,
@@ -27,8 +27,8 @@ enum class GameEvent {
  * can carry over from the last one. The run draws its randomness from [seed],
  * so the same configuration, seed and inputs always play out the same way.
  */
-class GameCore internal constructor(
-    val mode: GameMode,
+public class GameCore internal constructor(
+    public val mode: GameMode,
     seed: Int,
     dawnSeconds: Float,
     private val invincible: Boolean = false,
@@ -36,49 +36,18 @@ class GameCore internal constructor(
     newRandom: (seed: Int) -> Random,
 ) {
     /** Set [invincible] to ignore collisions for play-testing. */
-    constructor(
+    public constructor(
         mode: GameMode = GameMode.Endless(),
         seed: Int = DEFAULT_SEED,
         invincible: Boolean = false,
-    ) : this(mode, seed, DAWN_SECONDS, invincible, { Random(it) })
+    ) : this(mode, seed, EndlessRules.DEFAULT_DAWN_SECONDS, invincible, { Random(it) })
 
     /** The seed this run draws its randomness from. */
-    val seed = seed
+    public val seed: Int = seed
 
-    companion object {
-        const val WIDTH = 360f
-        const val HEIGHT = 720f
-        const val TOP = 58f
-        const val BOTTOM = 660f
-        const val BIRD_X = 96f
-        const val BIRD_RADIUS = 12f
-        const val WALL_WIDTH = 52f
-        const val GRAVITY = 850f
-        const val FLAP_SPEED = -280f
-        const val HOLD_SECONDS = 0.18f
-
+    public companion object {
         /** The seed a flight uses when none is chosen. */
-        const val DEFAULT_SEED = 19
-
-        internal const val PULSE_SPEED = 520f
-        internal const val SHOT_COOLDOWN = 0.9f
-        internal const val GLIDE_GRAVITY = 365f
-        internal const val GLIDE_FALL_LIMIT = 195f
-        internal const val GLIDE_BOOST_MAX = 40f
-        internal const val GLIDE_BOOST_ACCEL = 30f
-        internal const val GLIDE_BOOST_DECEL = 100f
-        internal const val GUST_WIDTH = 112f
-        internal const val GUST_DRIFT = 205f
-        internal const val GUST_RECOVERY_DISTANCE = 350f
-        internal const val DRIFT_RATE = 1.7f
-        internal const val BOSS_BONUS = 5
-        internal const val BOSS_MIN_INTERVAL = 120f
-        internal const val BOSS_MAX_INTERVAL = 180f
-        internal const val RUSH_OPENING = 1f
-        internal const val ENRAGED_SCROLL = 0.6f
-        internal const val GUST_DISPERSE_SECONDS = 0.5f
-        internal const val RUSH_BREATHER = 2.5f
-        private const val DAWN_SECONDS = 300f
+        public const val DEFAULT_SEED: Int = 19
     }
 
     private val random = newRandom(seed)
@@ -95,16 +64,16 @@ class GameCore internal constructor(
 
     private val events = mutableListOf<GameEvent>()
 
-    val phase: GamePhase get() = world.phase
-    val score: Int get() = world.score
-    val bossesDefeated: Int get() = world.bossesDefeated
-    val flightTime: Float get() = world.flightTime
+    public val phase: GamePhase get() = world.phase
+    public val score: Int get() = world.score
+    public val bossesDefeated: Int get() = world.bossesDefeated
+    public val flightTime: Float get() = world.flightTime
 
     /** Current aim and shot state, independent of whether the client is showing the aim guide. */
-    fun aimState(): AimState = world.aimState()
+    public fun aimState(): AimState = world.aimState()
 
     /** Captures the information a client needs to present the current flight. */
-    fun frame(): FlightFrame =
+    public fun frame(): FlightFrame =
         FlightFrame(
             mode = mode,
             phase = phase,
@@ -171,7 +140,7 @@ class GameCore internal constructor(
      * Everything that has happened since the last call, oldest first, for the
      * client to react to. Taking them empties the record, so one client reads them.
      */
-    fun takeEvents(): List<GameEvent> = events.toList().also { events.clear() }
+    public fun takeEvents(): List<GameEvent> = events.toList().also { events.clear() }
 
     private fun record(event: GameEvent) {
         events += event
@@ -190,20 +159,20 @@ class GameCore internal constructor(
         return FlightProgress(world.score, world.bossesDefeated, boss?.damage ?: 0, boss?.kind?.health)
     }
 
-    fun start() {
+    public fun start() {
         if (world.begin()) flap()
     }
 
-    fun pause() {
+    public fun pause() {
         world.pause()
     }
 
-    fun resume() {
+    public fun resume() {
         world.resume()
     }
 
     /** A touch starts with a flap; after the hold threshold it becomes a glide. */
-    fun beginPress() {
+    public fun beginPress() {
         if (world.moth.pressed) return
         when (world.phase) {
             GamePhase.READY -> start()
@@ -215,19 +184,19 @@ class GameCore internal constructor(
     }
 
     /** Input timestamps keep dropped frames from misclassifying a hold. */
-    fun endPress(heldSeconds: Float) {
+    public fun endPress(heldSeconds: Float) {
         if (!world.moth.pressed) return
-        val wasGlide = world.moth.gliding || heldSeconds >= HOLD_SECONDS
+        val wasGlide = world.moth.gliding || heldSeconds >= GLIDE_HOLD_SECONDS
         cancelPress()
         if (wasGlide) fire()
     }
 
-    fun cancelPress() {
+    public fun cancelPress() {
         world.releaseHold()
     }
 
     /** Quick taps and the start of holds move the moth without spending a shot. */
-    fun flap() {
+    public fun flap() {
         if (world.flap()) record(GameEvent.FLAP)
     }
 
@@ -238,7 +207,7 @@ class GameCore internal constructor(
     }
 
     /** Advances a playing flight by one finite, positive step in seconds. Other steps are ignored. */
-    fun update(dt: Float) {
+    public fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || !dt.isFinite() || dt <= 0f) return
         rules = rules.beforeStep(world.boss != null, dt)
         world.advanceClocks(dt)

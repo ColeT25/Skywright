@@ -30,8 +30,8 @@ class GameModeTest {
 
     @Test fun practiceRejectsInvalidOpeningGeometryBeforeFlight() {
         for (opened in listOf(true, false)) {
-            assertFailsWith<IllegalArgumentException> { PracticeWall(260f, GameCore.TOP, 164f, opened) }
-            assertFailsWith<IllegalArgumentException> { PracticeWall(260f, GameCore.BOTTOM, 164f, opened) }
+            assertFailsWith<IllegalArgumentException> { PracticeWall(260f, Playfield.TOP, 164f, opened) }
+            assertFailsWith<IllegalArgumentException> { PracticeWall(260f, Playfield.BOTTOM, 164f, opened) }
             assertFailsWith<IllegalArgumentException> { PracticeWall(260f, 350f, 0f, opened) }
             assertFailsWith<IllegalArgumentException> { PracticeWall(260f, 350f, -164f, opened) }
             assertFailsWith<IllegalArgumentException> { PracticeWall(260f, 350f, Float.POSITIVE_INFINITY, opened) }
@@ -42,8 +42,8 @@ class GameModeTest {
     @Test fun aPracticeOpeningMayTouchEitherSkyBoundary() {
         val walls =
             listOf(
-                PracticeWall(260f, GameCore.TOP + 82f, 164f, opened = true),
-                PracticeWall(400f, GameCore.BOTTOM - 82f, 164f, opened = true),
+                PracticeWall(260f, Playfield.TOP + 82f, 164f, opened = true),
+                PracticeWall(400f, Playfield.BOTTOM - 82f, 164f, opened = true),
             )
         val game = GameCore(GameMode.Practice(walls, speed = 0f))
         game.start()
@@ -51,8 +51,8 @@ class GameModeTest {
 
         assertEquals(GamePhase.PLAYING, game.phase)
         val (topWall, bottomWall) = game.frame().walls
-        assertEquals(GameCore.TOP, topWall.opening?.top)
-        assertEquals(GameCore.BOTTOM, bottomWall.opening?.bottom)
+        assertEquals(Playfield.TOP, topWall.opening?.top)
+        assertEquals(Playfield.BOTTOM, bottomWall.opening?.bottom)
     }
 
     /** Mixes shuffled, sorted and nearly sorted layouts, including walls at the same x. */

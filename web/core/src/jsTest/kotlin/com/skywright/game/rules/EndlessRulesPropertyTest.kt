@@ -5,14 +5,16 @@ import com.skywright.game.BossReward
 import com.skywright.game.CompletionDecision
 import com.skywright.game.EndlessRules
 import com.skywright.game.FlightProgress
-import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.ModeOpening
 import com.skywright.game.ModeStep
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
 import com.skywright.game.StepFacts
 import com.skywright.game.WallAnchor
 import com.skywright.game.WallMovement
+import com.skywright.game.WallPlacement
+import com.skywright.game.WindGust
 import com.skywright.game.checkProperty
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,7 +31,7 @@ class EndlessRulesPropertyTest {
             cases = 100,
             generate = { random -> EndlessProgress(random.nextInt(0, 251), random.nextInt(0, 17)) },
         ) { (wallsCleared, bossesDefeated) ->
-            val score = wallsCleared + bossesDefeated * GameCore.BOSS_BONUS
+            val score = wallsCleared + bossesDefeated * EndlessRules.BOSS_BONUS
             for (bossPresent in listOf(false, true)) {
                 assertEquals(
                     CompletionDecision.KeepFlying,
@@ -50,8 +52,8 @@ class EndlessRulesPropertyTest {
             val facts = FlightProgress(score = 17, bossesDefeated = 2, bossDamage = 2, bossHealth = 3)
             val startingDawn = sunrise * 3f
             assertEquals(startingDawn, original.dawnClock)
-            assertTrue(original.nextBossAt - startingDawn in GameCore.BOSS_MIN_INTERVAL..GameCore.BOSS_MAX_INTERVAL)
-            val firstInterval = GameCore.BOSS_MIN_INTERVAL + roll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
+            assertTrue(original.nextBossAt - startingDawn in EndlessRules.BOSS_MIN_INTERVAL..EndlessRules.BOSS_MAX_INTERVAL)
+            val firstInterval = EndlessRules.BOSS_MIN_INTERVAL + roll * (EndlessRules.BOSS_MAX_INTERVAL - EndlessRules.BOSS_MIN_INTERVAL)
             assertEquals(startingDawn + firstInterval, original.nextBossAt, 0.001f)
             assertEquals(original, original.beforeStep(bossPresent = true, dt = seconds.toFloat()))
 
@@ -125,9 +127,9 @@ class EndlessRulesPropertyTest {
 
             val reward = assertIs<BossReward.Reschedule>(spawn.rules.afterBossDefeated(score, defeated + 1))
             val rescheduled = reward.rules.scheduleBoss(laterRoll)
-            assertEquals(score + GameCore.BOSS_BONUS, reward.score)
+            assertEquals(score + EndlessRules.BOSS_BONUS, reward.score)
             assertEquals(late.dawnClock, rescheduled.dawnClock)
-            val interval = GameCore.BOSS_MIN_INTERVAL + laterRoll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
+            val interval = EndlessRules.BOSS_MIN_INTERVAL + laterRoll * (EndlessRules.BOSS_MAX_INTERVAL - EndlessRules.BOSS_MIN_INTERVAL)
             assertEquals(late.dawnClock + interval, rescheduled.nextBossAt, 0.001f)
             assertEquals(ModeStep.FillSky(rescheduled, null), rescheduled.afterStep(clearSky, 1f / 60f))
         }
@@ -161,7 +163,7 @@ class EndlessRulesPropertyTest {
             if (gust) {
                 val draft = assertNotNull(placement.gust)
                 assertEquals(-1, draft.direction)
-                assertTrue(placement.x - draft.x - GameCore.GUST_WIDTH >= GameCore.GUST_RECOVERY_DISTANCE)
+                assertTrue(placement.x - draft.x - WindGust.DEFAULT_WIDTH >= WallPlacement.GUST_RECOVERY_DISTANCE)
             } else {
                 assertNull(placement.gust)
                 assertEquals(anchor.x + 390f + spacing * 18f, placement.x)
@@ -170,7 +172,7 @@ class EndlessRulesPropertyTest {
             val next = rules.withWallPlaced(placement)
             val nextPlan = assertNotNull(next.nextWall(WallAnchor(placement.x, placement.center)))
             assertEquals(if (gust) 0f else plan.gustChance, nextPlan.gustChance)
-            assertNull(next.nextWall(WallAnchor(GameCore.WIDTH + 560f, 350f)))
+            assertNull(next.nextWall(WallAnchor(Playfield.WIDTH + 560f, 350f)))
         }
     }
 

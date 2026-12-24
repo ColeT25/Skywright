@@ -1,7 +1,17 @@
 package com.skywright.game
 
+/** Flight coordinates shared by the simulation and its clients. */
+public object Playfield {
+    public const val WIDTH: Float = 360f
+    public const val HEIGHT: Float = 720f
+
+    /** Vertical limits of the flyable sky within the viewport. */
+    public const val TOP: Float = 58f
+    public const val BOTTOM: Float = 660f
+}
+
 /** A view of a flight at the time [GameCore.frame] was called. Reads do not drain events. */
-data class FlightFrame(
+public data class FlightFrame(
     val mode: GameMode,
     val phase: GamePhase,
     val score: Int,
@@ -22,23 +32,26 @@ data class FlightFrame(
     val sparks: List<SparkView>,
 )
 
-data class MothView(
+public data class MothView(
     val y: Float,
     val vy: Float,
     val gliding: Boolean,
-)
+) {
+    val x: Float get() = Moth.X
+    val radius: Float get() = Moth.RADIUS
+}
 
-enum class AimTargetKind { WALL, BOSS }
+public enum class AimTargetKind { WALL, BOSS }
 
-data class AimTarget(
+public data class AimTarget(
     val kind: AimTargetKind,
     val x: Float,
     val aligned: Boolean,
 )
 
-enum class ShotStatus { READY, RECHARGING, IN_FLIGHT }
+public enum class ShotStatus { READY, RECHARGING, IN_FLIGHT }
 
-data class AimState(
+public data class AimState(
     val target: AimTarget?,
     val canFire: Boolean,
     val status: ShotStatus,
@@ -46,17 +59,17 @@ data class AimState(
     val pulse: PulseView?,
 )
 
-data class PulseView(
+public data class PulseView(
     val x: Float,
     val y: Float,
 )
 
-data class ShotGuide(
+public data class ShotGuide(
     val y: Float,
     val life: Float,
 )
 
-data class WallView(
+public data class WallView(
     val x: Float,
     val weakCenter: Float,
     val weakHalfHeight: Float,
@@ -66,23 +79,25 @@ data class WallView(
     val openingVelocity: Float?,
     val openAge: Float,
     val missAge: Float,
-)
+) {
+    val width: Float get() = Wall.WIDTH
+}
 
-data class GustView(
+public data class GustView(
     val x: Float,
     val width: Float,
     val direction: Int,
     val strength: Float,
 )
 
-data class SparkView(
+public data class SparkView(
     val x: Float,
     val y: Float,
     val life: Float,
     val warm: Boolean,
 )
 
-data class BossView(
+public data class BossView(
     val kind: BossKind,
     val state: BossState,
     val x: Float,
@@ -104,15 +119,15 @@ data class BossView(
     val damage: Int get() = kind.health - health
     val defeated: Boolean get() = state == BossState.DEFEATED
 
-    companion object {
+    public companion object {
         // Local coordinates for the charge effect on the boss sprite.
-        const val BEAK_X = BossFight.BEAK_X
-        const val BEAK_Y = BossFight.BEAK_Y
-        const val HEARTBEAT_SECONDS = BossFight.HEARTBEAT_SECONDS
+        public const val BEAK_X: Float = BossFight.BEAK_X
+        public const val BEAK_Y: Float = BossFight.BEAK_Y
+        public const val HEARTBEAT_SECONDS: Float = BossFight.HEARTBEAT_SECONDS
     }
 }
 
-data class BossShotView(
+public data class BossShotView(
     val x: Float,
     val y: Float,
     /** Horizontal velocity per game second. */

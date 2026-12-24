@@ -5,9 +5,10 @@ import com.skywright.game.BossFight
 import com.skywright.game.BossKind
 import com.skywright.game.BossState
 import com.skywright.game.CalmBoss
-import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
+import com.skywright.game.Moth
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
 import com.skywright.game.WallMovement
 import com.skywright.game.WallPlacement
 import com.skywright.game.World
@@ -31,11 +32,11 @@ class WorldQueriesPropertyTest {
         checkProperty(seed = 15, cases = 100, generate = ::randomTargetWall) { candidate ->
             val placements =
                 listOf(
-                    candidate.copy(x = GameCore.BIRD_X + GameCore.BIRD_RADIUS),
+                    candidate.copy(x = Moth.X + Moth.RADIUS),
                     candidate.copy(x = candidate.x - 1f, opened = true),
                     candidate,
-                    candidate.copy(x = GameCore.WIDTH),
-                    candidate.copy(x = GameCore.WIDTH + 1f),
+                    candidate.copy(x = Playfield.WIDTH),
+                    candidate.copy(x = Playfield.WIDTH + 1f),
                 )
             val world = World(WorldLayout(walls = placements))
             val first = world.walls[2]

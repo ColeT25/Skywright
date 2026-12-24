@@ -15,8 +15,8 @@ class WallCollisionTest {
                 WallOpening(center - halfHeight, center + halfHeight)
             },
         ) { opening ->
-            val wallX = GameCore.BIRD_X - 24f
-            val radius = GameCore.BIRD_RADIUS
+            val wallX = Moth.X - 24f
+            val radius = Moth.RADIUS
             val center = (opening.top + opening.bottom) / 2f
 
             assertTrue(hitsWall(center, wallX, null))
@@ -29,8 +29,8 @@ class WallCollisionTest {
     }
 
     @Test fun aSolidWallHitsOnlyOnceItsFaceOverlapsTheCircle() {
-        val leading = GameCore.BIRD_X + GameCore.BIRD_RADIUS
-        val trailing = GameCore.BIRD_X - GameCore.BIRD_RADIUS - GameCore.WALL_WIDTH
+        val leading = Moth.X + Moth.RADIUS
+        val trailing = Moth.X - Moth.RADIUS - Wall.WIDTH
 
         assertFalse(hitsWall(350f, leading, null))
         assertTrue(hitsWall(350f, leading - 0.25f, null))
@@ -39,7 +39,7 @@ class WallCollisionTest {
     }
 
     @Test fun theMothCanClearTheCornerEvenWhenItsBoundingBoxOverlaps() {
-        val wallX = GameCore.BIRD_X + 8f
+        val wallX = Moth.X + 8f
         val opening = WallOpening(300f, 400f)
 
         assertFalse(hitsWall(310f, wallX, opening))

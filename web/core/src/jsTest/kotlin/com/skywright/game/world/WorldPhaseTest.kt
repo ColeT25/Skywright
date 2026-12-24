@@ -1,12 +1,12 @@
 package com.skywright.game.world
 
-import com.skywright.game.GameCore
 import com.skywright.game.GamePhase
 import com.skywright.game.GamePhase.OVER
 import com.skywright.game.GamePhase.PAUSED
 import com.skywright.game.GamePhase.PLAYING
 import com.skywright.game.GamePhase.READY
 import com.skywright.game.GamePhase.WON
+import com.skywright.game.Moth
 import com.skywright.game.World
 import com.skywright.game.flyTo
 import kotlin.test.Test
@@ -71,7 +71,7 @@ class WorldPhaseTest {
 
             assertEquals(phase == PLAYING, world.flap(), "in $phase")
 
-            assertEquals(if (phase == PLAYING) GameCore.FLAP_SPEED else before, world.moth.vy, "in $phase")
+            assertEquals(if (phase == PLAYING) Moth.FLAP_SPEED else before, world.moth.vy, "in $phase")
         }
     }
 

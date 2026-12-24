@@ -5,10 +5,12 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossState
 import com.skywright.game.CalmBoss
 import com.skywright.game.EnrageableBoss
-import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
+import com.skywright.game.Moth
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
 import com.skywright.game.PulseResult
+import com.skywright.game.Wall
 import com.skywright.game.WallAnchor
 import com.skywright.game.WallPlacement
 import com.skywright.game.WindGust
@@ -29,7 +31,7 @@ import kotlin.test.fail
 /** What each of the world's steps promises on its own. */
 class WorldTickPropertyTest {
     private val step = 1f / 60f
-    private val scoringLine = GameCore.BIRD_X - GameCore.BIRD_RADIUS - GameCore.WALL_WIDTH
+    private val scoringLine = Moth.X - Moth.RADIUS - Wall.WIDTH
 
     @Test fun clocksAccumulateAndRunTheMoth() {
         checkProperty(seed = 241, cases = 50, generate = { random ->
@@ -41,7 +43,7 @@ class WorldTickPropertyTest {
             steps.forEach(world::advanceClocks)
 
             assertEquals(steps.sumOf { it.toDouble() }.toFloat(), world.flightTime, 0.001f)
-            assertEquals(maxOf(0f, GameCore.SHOT_COOLDOWN - steps.sum()), world.moth.shotCooldown, 0.01f)
+            assertEquals(maxOf(0f, Moth.SHOT_COOLDOWN - steps.sum()), world.moth.shotCooldown, 0.01f)
         }
     }
 
@@ -56,13 +58,13 @@ class WorldTickPropertyTest {
             world.moth.advance(flapAgo)
             val velocity = world.moth.vy
             // Wide enough that the whole of the moth's span feels it at full strength.
-            if (direction != 0) world.addGust(WindGust(GameCore.BIRD_X - 200f, 400f, direction))
+            if (direction != 0) world.addGust(WindGust(Moth.X - 200f, 400f, direction))
             val startY = world.moth.y
 
             val wind = world.moveMoth(scroll = 0f, dt)
 
             assertEquals(direction.toFloat(), wind)
-            assertEquals(startY + (velocity + direction * GameCore.GUST_DRIFT) * dt, world.moth.y, 0.001f)
+            assertEquals(startY + (velocity + direction * WindGust.FULL_PUSH_SPEED) * dt, world.moth.y, 0.001f)
         }
     }
 
@@ -83,8 +85,8 @@ class WorldTickPropertyTest {
     }
 
     @Test fun theMothCrashesOnlyOncePastTheTopOrBottomOfTheSky() {
-        val top = GameCore.TOP + GameCore.BIRD_RADIUS
-        val bottom = GameCore.BOTTOM - GameCore.BIRD_RADIUS
+        val top = Playfield.TOP + Moth.RADIUS
+        val bottom = Playfield.BOTTOM - Moth.RADIUS
         for ((y, crashed) in listOf(top to false, top - 0.5f to true, bottom to false, bottom + 0.5f to true)) {
             val world = World()
             world.moth.placeAt(y)
@@ -93,9 +95,9 @@ class WorldTickPropertyTest {
     }
 
     @Test fun theMothCrashesIntoAWallButPassesThroughItsDoorway() {
-        val closed = World(WorldLayout(walls = listOf(WallPlacement(GameCore.BIRD_X, 350f))))
+        val closed = World(WorldLayout(walls = listOf(WallPlacement(Moth.X, 350f))))
         assertTrue(closed.mothCrashed())
-        val opened = World(WorldLayout(walls = listOf(WallPlacement(GameCore.BIRD_X, 350f, opened = true))))
+        val opened = World(WorldLayout(walls = listOf(WallPlacement(Moth.X, 350f, opened = true))))
         assertFalse(opened.mothCrashed())
     }
 
@@ -103,9 +105,9 @@ class WorldTickPropertyTest {
         checkProperty(seed = 263, cases = 30, generate = { BossKind.entries.random(it) }) { kind ->
             val world = World(WorldLayout(boss = OpeningBoss.Calm(kind)))
             val boss = assertNotNull(world.boss)
-            val x = GameCore.BIRD_X
+            val x = Moth.X
             val y = world.moth.y
-            val radius = GameCore.BIRD_RADIUS
+            val radius = Moth.RADIUS
             var touchedBird = false
             var touchedBlast = false
 
@@ -125,8 +127,8 @@ class WorldTickPropertyTest {
 
     @Test fun keepingTheMothInTheSkyOnlyMovesItWhenItHasLeft() {
         checkProperty(seed = 269, cases = 100, generate = { it.nextInt(-100, 821).toFloat() }) { y ->
-            val top = GameCore.TOP + GameCore.BIRD_RADIUS
-            val bottom = GameCore.BOTTOM - GameCore.BIRD_RADIUS
+            val top = Playfield.TOP + Moth.RADIUS
+            val bottom = Playfield.BOTTOM - Moth.RADIUS
             val world = World()
             world.moth.placeAt(y)
 
@@ -248,7 +250,7 @@ class WorldTickPropertyTest {
             repeat(600) { boss.update(step, mothY = 350f) }
 
             assertEquals(1f, boss.fury)
-            assertEquals(base * (1f + GameCore.ENRAGED_SCROLL), world.scrollSpeed(base))
+            assertEquals(base * (1f + World.ENRAGED_SCROLL), world.scrollSpeed(base))
         }
     }
 
@@ -329,8 +331,8 @@ class WorldTickPropertyTest {
 
             val draft = world.gusts.single()
             assertEquals(direction, draft.direction)
-            assertTrue(draft.x > GameCore.WIDTH)
-            assertEquals(GameCore.GUST_WIDTH, draft.width)
+            assertTrue(draft.x > Playfield.WIDTH)
+            assertEquals(WindGust.DEFAULT_WIDTH, draft.width)
         }
     }
 

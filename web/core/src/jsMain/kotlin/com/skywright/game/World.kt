@@ -19,6 +19,9 @@ internal data class WallPlacement(
     val gust: GustPlacement? = null,
 ) {
     companion object {
+        /** Room to recover between the end of a draft and the next wall. */
+        const val GUST_RECOVERY_DISTANCE = 350f
+
         fun authored(
             wall: LevelWall,
             openingHeight: Float,
@@ -33,7 +36,7 @@ internal data class WallPlacement(
                     if (wall.wind == 0) {
                         null
                     } else {
-                        GustPlacement(wall.x - GameCore.GUST_RECOVERY_DISTANCE - GameCore.GUST_WIDTH, wall.wind)
+                        GustPlacement(wall.x - GUST_RECOVERY_DISTANCE - WindGust.DEFAULT_WIDTH, wall.wind)
                     },
             )
     }
@@ -89,7 +92,7 @@ internal class World(
     /** The earliest visible wall still closed, which a burst would aim for. */
     fun targetWall(): Wall? =
         wallList.firstOrNull {
-            it.x > GameCore.BIRD_X + GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH && it.gapCenter == null
+            it.x > Moth.X + Moth.RADIUS && it.x <= Playfield.WIDTH && it.gapCenter == null
         }
 
     /** Walls come first; the boss is the target once no closed wall is in view. */
@@ -105,7 +108,7 @@ internal class World(
     /** Launches a burst from the moth at the current target. Returns false if the moth can't fire. */
     fun fire(): Boolean {
         if (!canFire()) return false
-        pulse = Pulse(checkNotNull(shotTarget()), GameCore.BIRD_X + 14f, moth.y)
+        pulse = Pulse(checkNotNull(shotTarget()), Moth.X + 14f, moth.y)
         moth.startRecharge()
         return true
     }
@@ -124,7 +127,7 @@ internal class World(
                 cooldown > 0f -> ShotStatus.RECHARGING
                 else -> ShotStatus.READY
             }
-        return AimState(aimTarget(), canFire(), status, (1f - cooldown / GameCore.SHOT_COOLDOWN).coerceIn(0f, 1f), flying)
+        return AimState(aimTarget(), canFire(), status, moth.shotCharge, flying)
     }
 
     /**
@@ -138,7 +141,7 @@ internal class World(
             if (bird?.inIntermission == true) {
                 min(baseSpeed, BossFight.GAUNTLET_MAX_BASE_SPEED)
             } else {
-                baseSpeed * (1f + GameCore.ENRAGED_SCROLL * (bird?.fury ?: 0f))
+                baseSpeed * (1f + ENRAGED_SCROLL * (bird?.fury ?: 0f))
             }
         return paced + moth.glideBoost
     }
@@ -151,9 +154,9 @@ internal class World(
     /** True when the moth has left the sky or touched a wall, a bird or a blast. */
     fun mothCrashed(): Boolean {
         val y = moth.y
-        val radius = GameCore.BIRD_RADIUS
-        val x = GameCore.BIRD_X
-        return y - radius < GameCore.TOP || y + radius > GameCore.BOTTOM ||
+        val radius = Moth.RADIUS
+        val x = Moth.X
+        return y - radius < Playfield.TOP || y + radius > Playfield.BOTTOM ||
             wallList.any { hitsWall(y, it.x, it.opening) } ||
             boss?.let { it.touches(x, y, radius) || it.shotHits(x, y, radius) } == true
     }
@@ -172,8 +175,8 @@ internal class World(
         scroll: Float,
         dt: Float,
     ): Float {
-        val wind = windPushAt(gustList, GameCore.BIRD_X + scroll / 2f)
-        moth.moveBy((moth.vy + wind * GameCore.GUST_DRIFT) * dt)
+        val wind = windPushAt(gustList, Moth.X + scroll / 2f)
+        moth.moveBy((moth.vy + wind * WindGust.FULL_PUSH_SPEED) * dt)
         return wind
     }
 
@@ -216,7 +219,7 @@ internal class World(
 
     /** Holds the moth inside the sky, for a flight that can't crash. */
     fun keepMothInSky() {
-        moth.keepWithin(GameCore.TOP + GameCore.BIRD_RADIUS, GameCore.BOTTOM - GameCore.BIRD_RADIUS)
+        moth.keepWithin(Playfield.TOP + Moth.RADIUS, Playfield.BOTTOM - Moth.RADIUS)
     }
 
     /**
@@ -319,17 +322,17 @@ internal class World(
                 movement = placement.movement,
                 driftPhase = placement.driftPhase,
             )
-        placement.gust?.let { addGust(WindGust(it.x, GameCore.GUST_WIDTH, it.direction)) }
+        placement.gust?.let { addGust(WindGust(it.x, WindGust.DEFAULT_WIDTH, it.direction)) }
     }
 
     /** Raises a draft just past the edge of the sky, blowing the way the core chose. */
     fun addBossGust(direction: Int) {
-        addGust(WindGust(GameCore.WIDTH + 20f, GameCore.GUST_WIDTH, direction))
+        addGust(WindGust(Playfield.WIDTH + 20f, WindGust.DEFAULT_WIDTH, direction))
     }
 
     /** Removes faded drafts, and walls and drafts past [OFFSCREEN_X]. A burst's target stays until it lands. */
     fun removeSpentObstacles() {
-        wallList.removeAll { !isPulseTarget(it) && it.x + GameCore.WALL_WIDTH < OFFSCREEN_X }
+        wallList.removeAll { !isPulseTarget(it) && it.x + Wall.WIDTH < OFFSCREEN_X }
         gustList.removeAll { it.x + it.width < OFFSCREEN_X || it.strength <= 0f }
     }
 
@@ -347,5 +350,6 @@ internal class World(
     companion object {
         /** Walls and drafts wholly left of this are gone for good. */
         const val OFFSCREEN_X = -40f
+        const val ENRAGED_SCROLL = 0.6f
     }
 }

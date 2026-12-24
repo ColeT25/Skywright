@@ -1,6 +1,7 @@
 package com.skywright.game.web
 
 import com.skywright.game.FlightFrame
+import com.skywright.game.GLIDE_HOLD_SECONDS
 import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
@@ -57,7 +58,7 @@ internal class FlightTutorial {
         game: GameCore,
         heldSeconds: Float,
     ) {
-        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.frame().moth.gliding && heldSeconds < GameCore.HOLD_SECONDS) {
+        if (lesson == Lesson.FLAP && nextLessonAt == null && !game.frame().moth.gliding && heldSeconds < GLIDE_HOLD_SECONDS) {
             // Let the player see the flap before setting up the next exercise.
             nextLessonAt = game.flightTime + 0.25f
         }

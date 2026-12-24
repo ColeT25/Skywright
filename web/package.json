@@ -5,14 +5,19 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint": "eslint *.config.js tests site/src/jsMain/resources/service-worker.js --max-warnings 0",
     "serve": "node tests/serve.js",
     "test:agent": "node tests/agent-smoke.js",
     "test:browser": "playwright test",
     "test:coverage": "c8 bash ../gradlew -p . --no-daemon --warning-mode fail -Pkotlin.incremental.js.ir=false jsNodeTest --rerun && node tests/verify-coverage.js"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
     "c8": "12.0.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-playwright": "2.12.3",
+    "globals": "17.15.1",
     "prettier": "3.10.1"
   }
 }

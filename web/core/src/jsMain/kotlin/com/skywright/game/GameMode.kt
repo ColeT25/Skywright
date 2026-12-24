@@ -13,12 +13,12 @@ package com.skywright.game
  * differently, so adding a mode makes the compiler list every place that
  * must handle it.
  */
-sealed interface GameMode {
+public sealed interface GameMode {
     /** The flights a player flies for real. */
-    sealed interface Standard : GameMode
+    public sealed interface Standard : GameMode
 
     /** One authored campaign level, ending in its boss if it has one. */
-    data class Level(
+    public data class Level(
         val level: FlightLevel,
     ) : Standard
 
@@ -27,7 +27,7 @@ sealed interface GameMode {
      * can start [sunrise] percent of the way to dawn, or with an [opener] bird
      * already flying in.
      */
-    data class Endless(
+    public data class Endless(
         val sunrise: Int = 0,
         val opener: OpeningBoss? = null,
     ) : Standard {
@@ -37,13 +37,13 @@ sealed interface GameMode {
     }
 
     /** Every bird in order on one life, including Storm Crow's gauntlet. */
-    data object BossRush : Standard
+    public data object BossRush : Standard
 
     /**
      * A fixed layout for teaching. It lays out [walls] in order of increasing x
      * and scrolls at a steady [speed]. The flight stays at dusk and ends in a crash.
      */
-    data class Practice(
+    public data class Practice(
         val walls: List<PracticeWall>,
         val speed: Float = 110f,
     ) : GameMode {
@@ -57,7 +57,7 @@ sealed interface GameMode {
  * One wall of a [GameMode.Practice] layout, closed unless [opened]. The opening
  * is centered on [center] and must fit inside the sky.
  */
-data class PracticeWall(
+public data class PracticeWall(
     val x: Float,
     val center: Float,
     val openingHeight: Float,
@@ -67,21 +67,21 @@ data class PracticeWall(
         require(x.isFinite()) { "Practice wall x must be finite." }
         val top = center - openingHeight / 2f
         val bottom = center + openingHeight / 2f
-        require(GameCore.TOP <= top && top < bottom && bottom <= GameCore.BOTTOM) {
+        require(Playfield.TOP <= top && top < bottom && bottom <= Playfield.BOTTOM) {
             "A practice wall opening must have positive height and fit inside the sky."
         }
     }
 }
 
 /** The bird an Endless flight opens with. Only an [EnrageableBoss] can open already enraged. */
-sealed interface OpeningBoss {
-    val kind: BossKind
+public sealed interface OpeningBoss {
+    public val kind: BossKind
 
-    data class Calm(
+    public data class Calm(
         override val kind: BossKind,
     ) : OpeningBoss
 
-    data class Enraged(
+    public data class Enraged(
         override val kind: EnrageableBoss,
     ) : OpeningBoss
 }

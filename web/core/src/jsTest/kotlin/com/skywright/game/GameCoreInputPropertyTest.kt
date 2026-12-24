@@ -53,7 +53,7 @@ class GameCoreInputPropertyTest {
             cases = 60,
             generate = { random -> List(random.nextInt(1, 30)) { randomInput(random) } },
         ) { inputs ->
-            val game = GameCore(GameMode.Practice(listOf(PracticeWall(GameCore.BIRD_X, 350f, 164f))))
+            val game = GameCore(GameMode.Practice(listOf(PracticeWall(Moth.X, 350f, 164f))))
             game.start()
             game.update(STEP)
             assertEquals(GamePhase.OVER, game.phase, "The moth flew straight into the wall")

@@ -8,10 +8,10 @@ import com.skywright.game.BossView
 import com.skywright.game.CalmBoss
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.FlightFrame
-import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import com.skywright.game.GustView
+import com.skywright.game.Playfield
 import com.skywright.game.ScreenLayout
 import com.skywright.game.ShotStatus
 import com.skywright.game.WallView
@@ -78,11 +78,11 @@ internal class BrowserRenderer(
         // Wide screens show more scenery while preserving the original wall lookahead.
         ctx.save()
         ctx.beginPath()
-        ctx.rect(0.0, layout.top.toDouble(), GameCore.WIDTH.toDouble(), (layout.bottom - layout.top).toDouble())
+        ctx.rect(0.0, layout.top.toDouble(), Playfield.WIDTH.toDouble(), (layout.bottom - layout.top).toDouble())
         ctx.clip()
         frame.gusts.forEach { drawWindGust(it, ambient) }
         frame.walls.forEach { drawWall(it, ambient) }
-        frame.boss?.let { drawBoss(it, ambient) }
+        frame.boss?.let { drawBoss(it, frame.moth.x, ambient) }
         drawGuideAndPulses(frame, ambient)
         frame.sparks.forEach { spark ->
             fill(if (spark.warm) coral else cyan, (spark.life * 300).toInt().coerceIn(0, 255))
@@ -166,13 +166,13 @@ internal class BrowserRenderer(
         for (i in (floor(layout.left / 55f).toInt() - 1)..(ceil(layout.right / 55f).toInt() + 1)) {
             val x = i * 55f - ((ambient + distance * 0.055f) % 55f)
             val h = 65f + ((i * 37 % 5 + 5) % 5) * 17f
-            roundRect(x, GameCore.BOTTOM - h, x + 39f, GameCore.BOTTOM + 2f, 6f)
+            roundRect(x, Playfield.BOTTOM - h, x + 39f, Playfield.BOTTOM + 2f, 6f)
         }
         // A thin veil lets the below-horizon sun color the foreground at dawn.
         fill(dark, 232)
-        rect(layout.left, GameCore.BOTTOM, layout.right, layout.bottom)
+        rect(layout.left, Playfield.BOTTOM, layout.right, layout.bottom)
         fill(coral, 175)
-        rect(0f, GameCore.BOTTOM, 360f, GameCore.BOTTOM + 2f)
+        rect(0f, Playfield.BOTTOM, 360f, Playfield.BOTTOM + 2f)
         fill(cream, 18)
         for (i in (floor(layout.left / 34f).toInt() - 1)..(ceil(layout.right / 34f).toInt() + 1)) {
             val x = i * 34f - ((ambient * 3f + distance * 0.35f) % 34f)
@@ -180,19 +180,19 @@ internal class BrowserRenderer(
             if (y < layout.bottom - 5f) roundRect(x, y, x + 17f, y + 2f, 1f)
         }
         fill(dark, 150)
-        rect(layout.left, layout.top, layout.right, GameCore.TOP)
+        rect(layout.left, layout.top, layout.right, Playfield.TOP)
     }
 
     private fun drawWindGust(
         gust: GustView,
         ambient: Float,
     ) {
-        if (gust.x + gust.width < 0f || gust.x > GameCore.WIDTH) return
+        if (gust.x + gust.width < 0f || gust.x > Playfield.WIDTH) return
         val color = if (gust.direction < 0) cyan else coral
         // A dispersing draft fades out with its strength.
         val fade = gust.strength
-        val top = GameCore.TOP + 30f
-        val bottom = GameCore.BOTTOM - 18f
+        val top = Playfield.TOP + 30f
+        val bottom = Playfield.BOTTOM - 18f
         fill(color, (22 * fade).toInt())
         roundRect(gust.x, top, gust.x + gust.width, bottom, 28f)
         stroke(color, (105 * fade).toInt(), 1.5f)
@@ -202,7 +202,7 @@ internal class BrowserRenderer(
         line(gust.x, top + 22f, gust.x, bottom - 22f)
         stroke(color, (250 * fade).toInt(), 2.5f)
         line(gust.x, top + 22f, gust.x, bottom - 22f)
-        val labelX = (gust.x + gust.width / 2f).coerceIn(49f, GameCore.WIDTH - 49f)
+        val labelX = (gust.x + gust.width / 2f).coerceIn(49f, Playfield.WIDTH - 49f)
         fill(dark, (235 * fade).toInt())
         roundRect(labelX - 44f, top + 2f, labelX + 44f, top + 21f, 5f)
         label(
@@ -234,42 +234,43 @@ internal class BrowserRenderer(
         ambient: Float,
     ) {
         val x = wall.x
-        if (x < -GameCore.WALL_WIDTH || x > 380f) return
+        val width = wall.width
+        if (x < -width || x > 380f) return
         val opening = wall.opening
         if (opening == null) {
-            drawPaperPanel(x, GameCore.TOP, GameCore.BOTTOM, false, false)
+            drawPaperPanel(x, width, Playfield.TOP, Playfield.BOTTOM, false, false)
             val weakTop = wall.weakCenter - wall.weakHalfHeight
             val weakBottom = wall.weakCenter + wall.weakHalfHeight
             val targetColor = if (wall.missAge > 0f) coral else cyan
             fill(targetColor, if (wall.missAge > 0f) 110 else 58)
-            rect(x + 4f, weakTop, x + GameCore.WALL_WIDTH - 4f, weakBottom)
+            rect(x + 4f, weakTop, x + width - 4f, weakBottom)
             stroke(targetColor, 235, 2.5f)
-            line(x - 4f, weakTop, x + GameCore.WALL_WIDTH + 4f, weakTop)
-            line(x - 4f, weakBottom, x + GameCore.WALL_WIDTH + 4f, weakBottom)
+            line(x - 4f, weakTop, x + width + 4f, weakTop)
+            line(x - 4f, weakBottom, x + width + 4f, weakBottom)
             fill(targetColor, 220)
-            circle(x + GameCore.WALL_WIDTH / 2f, wall.weakCenter, 6f)
+            circle(x + width / 2f, wall.weakCenter, 6f)
             fill(dark)
-            circle(x + GameCore.WALL_WIDTH / 2f, wall.weakCenter, 2.5f)
+            circle(x + width / 2f, wall.weakCenter, 2.5f)
         } else {
             val upper = opening.top
             val lower = opening.bottom
-            drawPaperPanel(x, GameCore.TOP, upper, true, false)
-            drawPaperPanel(x, lower, GameCore.BOTTOM, false, true)
+            drawPaperPanel(x, width, Playfield.TOP, upper, true, false)
+            drawPaperPanel(x, width, lower, Playfield.BOTTOM, false, true)
             // Curl lines grow away from the doorway without changing its hitbox.
             val curl = (wall.openAge / 0.24f).coerceIn(0f, 1f) * 15f
             fill(coral, 145)
-            roundRect(x + 3f, upper - curl, x + GameCore.WALL_WIDTH - 3f, upper, 2f)
-            roundRect(x + 3f, lower, x + GameCore.WALL_WIDTH - 3f, lower + curl, 2f)
+            roundRect(x + 3f, upper - curl, x + width - 3f, upper, 2f)
+            roundRect(x + 3f, lower, x + width - 3f, lower + curl, 2f)
             stroke(cyan, 220, 2.5f)
-            line(x - 3f, upper, x + GameCore.WALL_WIDTH + 3f, upper)
-            line(x - 3f, lower, x + GameCore.WALL_WIDTH + 3f, lower)
+            line(x - 3f, upper, x + width + 3f, upper)
+            line(x - 3f, lower, x + width + 3f, lower)
             fill(cyan, (125 + 45 * sin(ambient * 5f)).toInt().coerceIn(60, 200))
-            circle(x + GameCore.WALL_WIDTH / 2f, upper, 3f)
-            circle(x + GameCore.WALL_WIDTH / 2f, lower, 3f)
+            circle(x + width / 2f, upper, 3f)
+            circle(x + width / 2f, lower, 3f)
             wall.openingVelocity?.let { velocity ->
                 val direction = if (velocity < 0f) -1f else 1f
                 val edge = if (direction < 0f) upper else lower
-                val centerX = x + GameCore.WALL_WIDTH / 2f
+                val centerX = x + width / 2f
                 val tip = edge + direction * 18f
                 stroke(cyan, 245, 3f)
                 line(centerX - 7f, tip - direction * 7f, centerX, tip)
@@ -280,6 +281,7 @@ internal class BrowserRenderer(
 
     private fun drawPaperPanel(
         x: Float,
+        width: Float,
         top: Float,
         bottom: Float,
         openAtBottom: Boolean,
@@ -287,24 +289,24 @@ internal class BrowserRenderer(
     ) {
         if (bottom <= top) return
         fill(dark)
-        rect(x, top, x + GameCore.WALL_WIDTH, bottom)
+        rect(x, top, x + width, bottom)
         fill(blue, 220)
-        rect(x + 4f, top, x + GameCore.WALL_WIDTH - 4f, bottom)
+        rect(x + 4f, top, x + width - 4f, bottom)
         fill(midnight, 220)
-        rect(x + 10f, top, x + GameCore.WALL_WIDTH - 10f, bottom)
+        rect(x + 10f, top, x + width - 10f, bottom)
         stroke(cream, 75, 1f)
         line(x + 8f, top, x + 8f, bottom)
-        line(x + GameCore.WALL_WIDTH - 8f, top, x + GameCore.WALL_WIDTH - 8f, bottom)
+        line(x + width - 8f, top, x + width - 8f, bottom)
         fill(gold, 90)
         var y = top + 19f
         while (y < bottom - 16f) {
-            circle(x + GameCore.WALL_WIDTH / 2f, y, 2f)
+            circle(x + width / 2f, y, 2f)
             y += 30f
         }
         if (openAtBottom || openAtTop) {
             fill(coral, 150)
             val edgeY = if (openAtBottom) bottom - 5f else top
-            rect(x, edgeY, x + GameCore.WALL_WIDTH, edgeY + 5f)
+            rect(x, edgeY, x + width, edgeY + 5f)
         }
     }
 
@@ -327,7 +329,7 @@ internal class BrowserRenderer(
             val aimAlpha = if (ready) 195 else 70
             val endX = targetX?.coerceAtMost(350f) ?: 346f
             stroke(aimColor, aimAlpha, 1.5f)
-            dashed(GameCore.BIRD_X + 19f, endX, frame.moth.y)
+            dashed(frame.moth.x + 19f, endX, frame.moth.y)
             if (targetX != null) {
                 stroke(aimColor, aimAlpha, 2.2f)
                 circle(targetX, frame.moth.y, 7f + sin(ambient * 9f))
@@ -335,11 +337,11 @@ internal class BrowserRenderer(
         }
         frame.shotGuide?.let { guide ->
             stroke(cyan, (guide.life * 140).toInt().coerceIn(0, 150), 1f)
-            line(GameCore.BIRD_X, guide.y, 360f, guide.y)
+            line(frame.moth.x, guide.y, 360f, guide.y)
         }
         frame.aim.pulse?.let { pulse ->
             stroke(cyan, 140, 1.5f)
-            line(GameCore.BIRD_X + 13f, pulse.y, pulse.x, pulse.y)
+            line(frame.moth.x + 13f, pulse.y, pulse.x, pulse.y)
             stroke(cyan, 230, 2.2f)
             circle(pulse.x, pulse.y, 9f + 2f * sin(ambient * 18f))
             fill(cream)
@@ -349,11 +351,12 @@ internal class BrowserRenderer(
 
     private fun drawBoss(
         boss: BossView,
+        mothX: Float,
         ambient: Float,
     ) {
         boss.shots.forEach { drawBossShot(it, ambient) }
         if (boss.state == BossState.GAUNTLET || boss.state == BossState.RECOVER) return
-        if (boss.x > GameCore.WIDTH + 60f * boss.kind.scale) return
+        if (boss.x > Playfield.WIDTH + 60f * boss.kind.scale) return
         val telegraphing = boss.state == BossState.TELEGRAPH
         val beat = 0.5f + 0.5f * sin(ambient * 18f)
         if (telegraphing) {
@@ -371,7 +374,7 @@ internal class BrowserRenderer(
                 rect(0f, height - 3f, boss.x, height + 3f)
             }
             stroke(cyan, (90 + 120 * beat * progress).toInt(), 2f)
-            circle(GameCore.BIRD_X, boss.volleyGap, 16f + 4f * beat)
+            circle(mothX, boss.volleyGap, 16f + 4f * beat)
         }
         val (body, wing) =
             when (boss.kind) {
@@ -488,7 +491,7 @@ internal class BrowserRenderer(
         shot: BossShotView,
         ambient: Float,
     ) {
-        if (shot.x > GameCore.WIDTH + shot.radius) return
+        if (shot.x > Playfield.WIDTH + shot.radius) return
         // The trail points back along the blast's path.
         val speed = kotlin.math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy).coerceAtLeast(1f)
         val backX = -shot.vx / speed
@@ -559,7 +562,7 @@ internal class BrowserRenderer(
     ) {
         val y = frame.moth.y + if (frame.phase == GamePhase.READY) sin(ambient * 2f) * 6f else 0f
         ctx.save()
-        ctx.translate(GameCore.BIRD_X.toDouble(), y.toDouble())
+        ctx.translate(frame.moth.x.toDouble(), y.toDouble())
         val tilt = (frame.moth.vy / 430f * 24f + if (frame.moth.gliding) 8f else 0f).coerceIn(-23f, 35f)
         ctx.rotate(tilt * PI / 180.0)
         val flutter = if (frame.moth.gliding) sin(ambient * 4f) else sin(ambient * 22f) * 5f
