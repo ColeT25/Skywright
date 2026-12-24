@@ -18,6 +18,6 @@
     "eslint": "10.17.0",
     "eslint-plugin-playwright": "2.12.3",
     "globals": "17.15.1",
-    "prettier": "3.10.1"
+    "prettier": "3.10.3"
   }
 }
