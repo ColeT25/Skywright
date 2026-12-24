@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Input held for this many seconds counts as a glide. */
-const val GLIDE_HOLD_SECONDS = 0.18f
+public const val GLIDE_HOLD_SECONDS: Float = 0.18f
 
 /** The moth: where it is, how it moves, and what the player's input is doing to it. */
 internal class Moth {

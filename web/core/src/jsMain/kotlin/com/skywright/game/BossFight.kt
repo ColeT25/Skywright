@@ -7,7 +7,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** The attacks a boss performs after each hover. */
-enum class BossMove { SWOOP, BLAST, VOLLEY }
+public enum class BossMove { SWOOP, BLAST, VOLLEY }
 
 /**
  * How a bird fights. [hitTightness] scales the hitbox relative to the body.
@@ -31,30 +31,30 @@ internal class BossTuning(
  * enrageable birds have an enraged phase, so only they can start enraged.
  * Add a bird as an entry of whichever enum fits; [entries] picks it up.
  */
-sealed interface BossKind {
+public sealed interface BossKind {
     /**
      * The bird's stable identifier, such as "raven". Clients use it in flags,
      * saved files and URLs, so changing it breaks those. Display text is [title].
      */
-    val id: String
+    public val id: String
 
     /** The bird's place in the escalation order, from 0. */
-    val rank: Int
-    val title: String
-    val health: Int
-    val scale: Float
+    public val rank: Int
+    public val title: String
+    public val health: Int
+    public val scale: Float
 
-    companion object {
+    public companion object {
         /** Every bird, in escalation order. */
-        val entries: List<BossKind> = (CalmBoss.entries + EnrageableBoss.entries).sortedBy { it.rank }
+        public val entries: List<BossKind> = (CalmBoss.entries + EnrageableBoss.entries).sortedBy { it.rank }
 
         /** The bird with this [id], or null if there is none. */
-        fun withId(id: String): BossKind? = entries.firstOrNull { it.id == id }
+        public fun withId(id: String): BossKind? = entries.firstOrNull { it.id == id }
     }
 }
 
 /** Birds that fight at one pace until they fall. */
-enum class CalmBoss(
+public enum class CalmBoss(
     override val id: String,
     override val rank: Int,
     override val title: String,
@@ -81,7 +81,7 @@ enum class CalmBoss(
 }
 
 /** Birds that become enraged when their health falls to [enrageAt]. */
-enum class EnrageableBoss(
+public enum class EnrageableBoss(
     override val id: String,
     override val rank: Int,
     override val title: String,
@@ -162,13 +162,13 @@ enum class EnrageableBoss(
     ),
     ;
 
-    companion object {
+    public companion object {
         /** The enrageable bird with this [id], or null if no bird with that id can be enraged. */
-        fun withId(id: String): EnrageableBoss? = entries.firstOrNull { it.id == id }
+        public fun withId(id: String): EnrageableBoss? = entries.firstOrNull { it.id == id }
     }
 }
 
-enum class BossState {
+public enum class BossState {
     ENTER,
     HOVER,
     TELEGRAPH,

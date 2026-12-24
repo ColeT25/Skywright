@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-data class WallOpening(
+public data class WallOpening(
     val top: Float,
     val bottom: Float,
 )

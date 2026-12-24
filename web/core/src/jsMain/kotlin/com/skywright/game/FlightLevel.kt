@@ -28,20 +28,20 @@ internal data class LevelWall(
     val movement: WallMovement = WallMovement.Stationary,
 )
 
-class FlightLevel internal constructor(
-    val chapter: Int,
-    val number: Int,
-    val title: String,
+public class FlightLevel internal constructor(
+    public val chapter: Int,
+    public val number: Int,
+    public val title: String,
     internal val speed: Float,
     internal val openingHeight: Float,
     internal val walls: List<LevelWall>,
     /** Boss levels end with this bird after the last wall. */
-    val boss: BossKind? = null,
+    public val boss: BossKind? = null,
 ) {
-    val code: String get() = "$chapter-$number"
-    val wallCount: Int get() = walls.size
-    val index: Int get() = Campaign.levels.indexOf(this)
-    val next: FlightLevel? get() = index.takeIf { it >= 0 }?.let { Campaign.levels.getOrNull(it + 1) }
+    public val code: String get() = "$chapter-$number"
+    public val wallCount: Int get() = walls.size
+    public val index: Int get() = Campaign.levels.indexOf(this)
+    public val next: FlightLevel? get() = index.takeIf { it >= 0 }?.let { Campaign.levels.getOrNull(it + 1) }
 
     override fun toString(): String = "$code $title"
 }

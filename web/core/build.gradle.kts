@@ -7,6 +7,8 @@ plugins {
 }
 
 kotlin {
+    explicitApi()
+
     js {
         nodejs {
             // Scripted flights over many seeds outlast Mocha's 2 s default under CI coverage.

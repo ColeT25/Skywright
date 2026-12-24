@@ -1,14 +1,14 @@
 package com.skywright.game
 
-class Chapter internal constructor(
-    val number: Int,
-    val title: String,
-    val levels: List<FlightLevel>,
+public class Chapter internal constructor(
+    public val number: Int,
+    public val title: String,
+    public val levels: List<FlightLevel>,
 )
 
 /** Four chapters of authored levels, each ending in a boss bird. */
-object Campaign {
-    val chapters: List<Chapter> =
+public object Campaign {
+    public val chapters: List<Chapter> =
         listOf(
             chapter(
                 1,
@@ -288,10 +288,10 @@ object Campaign {
             ),
         )
 
-    val levels: List<FlightLevel> = chapters.flatMap { it.levels }
+    public val levels: List<FlightLevel> = chapters.flatMap { it.levels }
 
     /** Finds a level by its "chapter-number" code, such as "2-5". */
-    fun level(code: String): FlightLevel? = levels.firstOrNull { it.code == code }
+    public fun level(code: String): FlightLevel? = levels.firstOrNull { it.code == code }
 
     private class Plan(
         val title: String,
