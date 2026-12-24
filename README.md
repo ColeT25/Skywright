@@ -101,6 +101,8 @@ npm --prefix web run test:browser
 
 Use `bash ./gradlew -p web spotlessApply` to format Kotlin and `npm --prefix web run format` to format the handwritten web files. Kotlin compilation enables progressive mode and treats warnings as errors.
 
+`spotlessCheck` also runs `checkCoreDependencies`, which flags references to `GameCore` from other production Kotlin files in `core`.
+
 The coverage report discovers Kotlin files under each web module’s `src/jsMain/kotlin` directory. New production files automatically get a 95% Node line-coverage floor. The verifier checks that every discovered file appears in the report and that gated files have executed code mapped back to their Kotlin source. The HTML report is at `web/build/coverage/report/index.html`. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged sources.
 
 `web/tests/verify-coverage.js` records the exceptions. It ignores lines holding only a `private set`, an `internal set` or the `package` declaration, because Kotlin/JS source maps count those as uncovered however well the code is tested. `Campaign.kt` still requires mapped execution, and its authored layout literals are reported without a percentage floor. Browser adapters and the Node entry point are exercised by their browser and packaged CLI integration tests. The aggregate report shows Node coverage across all discovered files, including the integration-tested files.
