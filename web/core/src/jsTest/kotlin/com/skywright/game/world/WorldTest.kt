@@ -2,10 +2,13 @@ package com.skywright.game.world
 
 import com.skywright.game.CalmBoss
 import com.skywright.game.EnrageableBoss
-import com.skywright.game.GameCore
+import com.skywright.game.GLIDE_HOLD_SECONDS
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
+import com.skywright.game.Moth
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
+import com.skywright.game.Wall
 import com.skywright.game.WallPlacement
 import com.skywright.game.World
 import com.skywright.game.WorldLayout
@@ -34,7 +37,7 @@ class WorldTest {
     }
 
     @Test fun targetingSkipsWallsThatAreOpenOrOutsideTheVisibleRange() {
-        val nearEdge = GameCore.BIRD_X + GameCore.BIRD_RADIUS
+        val nearEdge = Moth.X + Moth.RADIUS
         val world =
             World(
                 WorldLayout(
@@ -42,8 +45,8 @@ class WorldTest {
                         listOf(
                             WallPlacement(nearEdge, 350f),
                             WallPlacement(nearEdge + 1f, 350f, opened = true),
-                            WallPlacement(GameCore.WIDTH, 350f),
-                            WallPlacement(GameCore.WIDTH + 1f, 350f),
+                            WallPlacement(Playfield.WIDTH, 350f),
+                            WallPlacement(Playfield.WIDTH + 1f, 350f),
                         ),
                 ),
             )
@@ -65,7 +68,7 @@ class WorldTest {
         val pulse = assertNotNull(world.pulse)
         assertSame(wall, pulse.target)
         assertEquals(world.moth.y, pulse.y)
-        assertEquals(GameCore.SHOT_COOLDOWN, world.moth.shotCooldown)
+        assertEquals(Moth.SHOT_COOLDOWN, world.moth.shotCooldown)
         assertTrue(world.isPulseTarget(wall))
 
         world.recharge()
@@ -88,7 +91,7 @@ class WorldTest {
         assertTrue(world.fire())
         // Far enough that both walls are wholly past the cleanup line.
         world.scrollSky(400f, dt = 0f)
-        assertTrue(other.x + GameCore.WALL_WIDTH < World.OFFSCREEN_X && target.x + GameCore.WALL_WIDTH < World.OFFSCREEN_X)
+        assertTrue(other.x + Wall.WIDTH < World.OFFSCREEN_X && target.x + Wall.WIDTH < World.OFFSCREEN_X)
 
         world.removeSpentObstacles()
 
@@ -144,7 +147,7 @@ class WorldTest {
         val world = World()
         world.begin()
         world.beginHold()
-        world.moth.advance(GameCore.HOLD_SECONDS)
+        world.moth.advance(GLIDE_HOLD_SECONDS)
         assertTrue(world.moth.gliding)
 
         world.end()

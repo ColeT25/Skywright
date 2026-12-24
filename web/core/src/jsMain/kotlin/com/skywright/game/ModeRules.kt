@@ -148,7 +148,7 @@ internal class LevelRules(
     ): Float {
         val plannedWalls = level.walls
         val nextWall = plannedWalls.getOrNull(score) ?: return score.toFloat()
-        val clearOffset = GameCore.WALL_WIDTH + GameCore.BIRD_RADIUS - GameCore.BIRD_X
+        val clearOffset = Wall.WIDTH + Moth.RADIUS - Moth.X
         val start = plannedWalls.getOrNull(score - 1)?.let { it.x + clearOffset } ?: 0f
         val end = nextWall.x + clearOffset
         return score + ((distanceTravelled - start) / (end - start)).coerceIn(0f, 1f)
@@ -207,7 +207,7 @@ internal data class EndlessRules(
     override fun afterBossDefeated(
         score: Int,
         bossesDefeated: Int,
-    ): BossReward = BossReward.Reschedule(score + GameCore.BOSS_BONUS, this)
+    ): BossReward = BossReward.Reschedule(score + BOSS_BONUS, this)
 
     fun scheduleBoss(roll: Float): EndlessRules = copy(nextBossAt = dawnClock + bossInterval(roll))
 
@@ -248,7 +248,7 @@ internal data class EndlessRules(
     fun nextWall(lastWall: WallAnchor?): WallPlan? {
         if (!needsWall(lastWall)) return null
         return WallPlan(
-            lastWall ?: WallAnchor(GameCore.WIDTH - 230f, 350f),
+            lastWall ?: WallAnchor(Playfield.WIDTH - 230f, 350f),
             daylightProgress(),
             gustChance = if (lastGapHadGust) 0f else gustChance(),
             driftChance = driftChance(),
@@ -257,9 +257,14 @@ internal data class EndlessRules(
 
     fun withWallPlaced(placement: WallPlacement): EndlessRules = copy(lastGapHadGust = placement.gust != null)
 
-    private fun needsWall(lastWall: WallAnchor?): Boolean = lastWall == null || lastWall.x < GameCore.WIDTH + 560f
+    private fun needsWall(lastWall: WallAnchor?): Boolean = lastWall == null || lastWall.x < Playfield.WIDTH + 560f
 
     companion object {
+        const val DEFAULT_DAWN_SECONDS = 300f
+        const val BOSS_BONUS = 5
+        const val BOSS_MIN_INTERVAL = 120f
+        const val BOSS_MAX_INTERVAL = 180f
+
         fun start(
             mode: GameMode.Endless,
             dawnSeconds: Float,
@@ -270,14 +275,13 @@ internal data class EndlessRules(
             return EndlessRules(mode, dawnSeconds, elapsedDawn, elapsedDawn.toFloat() + bossInterval(firstBossRoll))
         }
 
-        private fun bossInterval(roll: Float): Float =
-            GameCore.BOSS_MIN_INTERVAL + roll * (GameCore.BOSS_MAX_INTERVAL - GameCore.BOSS_MIN_INTERVAL)
+        private fun bossInterval(roll: Float): Float = BOSS_MIN_INTERVAL + roll * (BOSS_MAX_INTERVAL - BOSS_MIN_INTERVAL)
     }
 }
 
 /** Every bird in order on one life, with only the walls introduced by the birds. */
 internal data class RushRules(
-    val breather: Float = GameCore.RUSH_OPENING,
+    val breather: Float = OPENING_SECONDS,
 ) : ModeRules() {
     override fun progress(flight: FlightProgress): Float = birdsCleared(flight) / BossKind.entries.size
 
@@ -293,7 +297,7 @@ internal data class RushRules(
     override fun afterBossDefeated(
         score: Int,
         bossesDefeated: Int,
-    ): BossReward = BossReward.Apply(bossesDefeated, copy(breather = GameCore.RUSH_BREATHER))
+    ): BossReward = BossReward.Apply(bossesDefeated, copy(breather = BREATHER_SECONDS))
 
     override fun afterStep(
         facts: StepFacts,
@@ -305,6 +309,11 @@ internal data class RushRules(
         val decision =
             if (next.breather <= 0f) CompletionDecision.SpawnBoss(BossKind.entries[facts.bossesDefeated]) else CompletionDecision.KeepFlying
         return ModeStep.Apply(next, decision)
+    }
+
+    companion object {
+        const val OPENING_SECONDS = 1f
+        const val BREATHER_SECONDS = 2.5f
     }
 }
 

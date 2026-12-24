@@ -36,7 +36,7 @@ internal class TestPilot {
             ?.let { lastDoorway = it }
         val wall =
             game.world.walls.firstOrNull {
-                it.x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS && it.x <= GameCore.WIDTH
+                it.x + Wall.WIDTH >= Moth.X - Moth.RADIUS && it.x <= Playfield.WIDTH
             }
         val boss = game.world.boss
         if (wall == null && boss != null && !boss.defeated && !boss.inIntermission) return fightBoss(game, boss, frame)
@@ -59,14 +59,14 @@ internal class TestPilot {
     private fun coastY(
         game: GameCore,
         seconds: Float,
-    ): Float = game.world.moth.y + fallSpeed(game) * seconds + GameCore.GRAVITY * seconds * seconds / 2f
+    ): Float = game.world.moth.y + fallSpeed(game) * seconds + Moth.GRAVITY * seconds * seconds / 2f
 
     /** The vertical speed the moth is really moving at, including any draft. */
-    private fun fallSpeed(game: GameCore): Float = game.world.moth.vy + windPush(game) * GameCore.GUST_DRIFT
+    private fun fallSpeed(game: GameCore): Float = game.world.moth.vy + windPush(game) * WindGust.FULL_PUSH_SPEED
 
     private fun windPush(
         game: GameCore,
-        x: Float = GameCore.BIRD_X,
+        x: Float = Moth.X,
     ): Float =
         game.world.gusts
             .fold(0f) { push, gust -> push + gust.pushAt(x) }
@@ -81,8 +81,8 @@ internal class TestPilot {
         seconds: Float,
     ): Float =
         (0..4).minOf { step ->
-            windPush(game, GameCore.BIRD_X + game.wallSpeed() * seconds * step / 4f)
-        } * GameCore.GUST_DRIFT
+            windPush(game, Moth.X + game.wallSpeed() * seconds * step / 4f)
+        } * WindGust.FULL_PUSH_SPEED
 
     /**
      * Flaps when the moth is below [desiredY] and not already climbing hard enough.
@@ -95,7 +95,7 @@ internal class TestPilot {
     ) {
         // A flap's climb lasts about 0.4 s, so plan it for the strongest updraft arriving by then.
         val rise = flapRise(min(0f, updraftAhead(game, 0.4f)))
-        if (game.world.moth.y - rise - GameCore.BIRD_RADIUS < GameCore.TOP + 6f) return
+        if (game.world.moth.y - rise - Moth.RADIUS < Playfield.TOP + 6f) return
         val calmRise = flapRise(0f)
         val threshold = desiredY + 8f + max(0f, rise - calmRise) / 2f
         val falling = fallSpeed(game)
@@ -106,8 +106,8 @@ internal class TestPilot {
 
     /** How far one flap lifts the moth in a draft moving it at [wind] units/s (positive is down). */
     private fun flapRise(wind: Float): Float {
-        val lift = -GameCore.FLAP_SPEED - wind
-        return if (lift <= 0f) 0f else lift * lift / (2f * GameCore.GRAVITY)
+        val lift = -Moth.FLAP_SPEED - wind
+        return if (lift <= 0f) 0f else lift * lift / (2f * Moth.GRAVITY)
     }
 
     /** True when a shot pressed now can be released and fired at the end of the hold. */
@@ -115,23 +115,23 @@ internal class TestPilot {
 
     /** Where the moth will be when a hold pressed now is released, using the game's own physics. */
     private fun releaseY(game: GameCore): Float {
-        val wind = windPush(game) * GameCore.GUST_DRIFT
+        val wind = windPush(game) * WindGust.FULL_PUSH_SPEED
         var y = game.world.moth.y
-        var vy = GameCore.FLAP_SPEED
+        var vy = Moth.FLAP_SPEED
         var pressTime = 0f
         var gliding = false
         repeat(HOLD_FRAMES) {
             if (!gliding) {
                 pressTime += STEP
-                if (pressTime >= GameCore.HOLD_SECONDS) {
+                if (pressTime >= GLIDE_HOLD_SECONDS) {
                     gliding = true
                     vy = max(vy, -105f)
                 }
             }
             vy =
                 min(
-                    if (gliding) GameCore.GLIDE_FALL_LIMIT else 430f,
-                    vy + (if (gliding) GameCore.GLIDE_GRAVITY else GameCore.GRAVITY) * STEP,
+                    if (gliding) Moth.GLIDE_FALL_LIMIT else 430f,
+                    vy + (if (gliding) Moth.GLIDE_GRAVITY else Moth.GRAVITY) * STEP,
                 )
             y += (vy + wind) * STEP
         }
@@ -148,7 +148,7 @@ internal class TestPilot {
     ): Float {
         val speed = game.wallSpeed()
         val atRelease = targetX - speed * HOLD_TIME
-        return max(0f, atRelease - (GameCore.BIRD_X + 14f)) / (GameCore.PULSE_SPEED + speed)
+        return max(0f, atRelease - (Moth.X + 14f)) / (Pulse.SPEED + speed)
     }
 
     private fun shotLandsOn(
@@ -158,15 +158,15 @@ internal class TestPilot {
         val travel = pulseTravel(game, wall.x)
         val arrivalX = wall.x - game.wallSpeed() * (HOLD_TIME + travel)
         // The burst has to reach the wall before the wall reaches the moth.
-        if (arrivalX <= GameCore.BIRD_X + GameCore.BIRD_RADIUS + 12f) return false
+        if (arrivalX <= Moth.X + Moth.RADIUS + 12f) return false
         val release = releaseY(game)
-        if (release - GameCore.BIRD_RADIUS < GameCore.TOP + 8f) return false
+        if (release - Moth.RADIUS < Playfield.TOP + 8f) return false
         return abs(release - wall.weakCenterIn(HOLD_TIME + travel)) <= wall.weakHalfHeight - 6f
     }
 
     /** The middle of the widest space between blasts already in flight. */
     private fun openingIn(heights: List<Float>): Float {
-        val edges = listOf(GameCore.TOP) + heights.sorted() + listOf(GameCore.BOTTOM)
+        val edges = listOf(Playfield.TOP) + heights.sorted() + listOf(Playfield.BOTTOM)
         val (above, below) = edges.zipWithNext().maxBy { (a, b) -> b - a }
         return (above + below) / 2f
     }
@@ -180,10 +180,10 @@ internal class TestPilot {
         boss: BossFight,
     ): Float {
         val lane = boss.targetY
-        val clearance = boss.radius - 4f + GameCore.BIRD_RADIUS
+        val clearance = boss.radius - 4f + Moth.RADIUS
         val margin = clearance + 70f
-        val up = (lane - margin).coerceAtLeast(GameCore.TOP + 40f)
-        val down = (lane + margin).coerceAtMost(GameCore.BOTTOM - 40f)
+        val up = (lane - margin).coerceAtLeast(Playfield.TOP + 40f)
+        val down = (lane + margin).coerceAtMost(Playfield.BOTTOM - 40f)
         val upClear = lane - up >= clearance + 15f
         val downClear = down - lane >= clearance + 15f
         val push = gustAtMoth(game)?.direction ?: 0
@@ -195,14 +195,13 @@ internal class TestPilot {
             // Still in the lane: leave the way a draft is already pushing, or toward the roomier side.
             push > 0 -> down
             push < 0 -> up
-            lane > (GameCore.TOP + GameCore.BOTTOM) / 2f -> up
+            lane > (Playfield.TOP + Playfield.BOTTOM) / 2f -> up
             else -> down
         }
     }
 
     /** The first draft whose span contains the moth, edges included. */
-    private fun gustAtMoth(game: GameCore): WindGust? =
-        game.world.gusts.firstOrNull { GameCore.BIRD_X >= it.x && GameCore.BIRD_X <= it.x + it.width }
+    private fun gustAtMoth(game: GameCore): WindGust? = game.world.gusts.firstOrNull { Moth.X >= it.x && Moth.X <= it.x + it.width }
 
     /** Dodges dives and blasts, flies to volley openings, and otherwise lines up a burst. */
     private fun fightBoss(
@@ -210,21 +209,21 @@ internal class TestPilot {
         boss: BossFight,
         frame: Int,
     ): Int {
-        val incoming = boss.shots.filter { it.x + it.radius > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
+        val incoming = boss.shots.filter { it.x + it.radius > Moth.X - Moth.RADIUS }
         // Give blasts in flight a wide berth rather than steering back toward the bird.
         val danger =
             incoming
-                .minByOrNull { abs(it.heightAt(GameCore.BIRD_X) - game.world.moth.y) }
-                ?.takeIf { abs(it.heightAt(GameCore.BIRD_X) - game.world.moth.y) < it.radius + GameCore.BIRD_RADIUS + 70f }
+                .minByOrNull { abs(it.heightAt(Moth.X) - game.world.moth.y) }
+                ?.takeIf { abs(it.heightAt(Moth.X) - game.world.moth.y) < it.radius + Moth.RADIUS + 70f }
         if (danger != null && incoming.size <= 2) {
             // A blast is aimed where the moth was, so pick the side deliberately: toward a coming
             // volley's opening if there is one, as long as the moth can get clear in time.
-            val crossing = danger.heightAt(GameCore.BIRD_X)
-            val clear = danger.radius + GameCore.BIRD_RADIUS + 25f
-            val arrival = max(0f, danger.x - danger.radius - GameCore.BIRD_X - GameCore.BIRD_RADIUS) / max(1f, -danger.vx)
-            val reach = danger.radius + GameCore.BIRD_RADIUS + 6f
-            val canDown = crossing + clear < GameCore.BOTTOM - 40f && coastY(game, arrival) >= crossing + reach
-            val canUp = crossing - clear > GameCore.TOP + 40f && game.world.moth.y - CLIMB_RATE * arrival <= crossing - reach
+            val crossing = danger.heightAt(Moth.X)
+            val clear = danger.radius + Moth.RADIUS + 25f
+            val arrival = max(0f, danger.x - danger.radius - Moth.X - Moth.RADIUS) / max(1f, -danger.vx)
+            val reach = danger.radius + Moth.RADIUS + 6f
+            val canDown = crossing + clear < Playfield.BOTTOM - 40f && coastY(game, arrival) >= crossing + reach
+            val canUp = crossing - clear > Playfield.TOP + 40f && game.world.moth.y - CLIMB_RATE * arrival <= crossing - reach
             val volley = boss.charging == BossMove.VOLLEY
             val preferDown = if (volley) boss.volleyGap > crossing else game.world.moth.y >= crossing
             val goDown =
@@ -246,11 +245,11 @@ internal class TestPilot {
         }
         val desiredY =
             when {
-                incoming.size > 2 -> openingIn(incoming.map { it.heightAt(GameCore.BIRD_X) })
+                incoming.size > 2 -> openingIn(incoming.map { it.heightAt(Moth.X) })
                 boss.charging == BossMove.VOLLEY -> boss.volleyGap
                 boss.state == BossState.TELEGRAPH || boss.state == BossState.SWOOP -> diveRefuge(game, boss)
                 else -> {
-                    val lead = HOLD_TIME + (boss.x - boss.radius - GameCore.BIRD_X) / GameCore.PULSE_SPEED
+                    val lead = HOLD_TIME + (boss.x - boss.radius - Moth.X) / Pulse.SPEED
                     val aimY = boss.hoverYIn(lead)
                     val window =
                         when (boss.state) {

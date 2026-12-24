@@ -16,12 +16,12 @@ internal fun hitsWall(
     wallX: Float,
     opening: WallOpening?,
 ): Boolean {
-    val right = wallX + GameCore.WALL_WIDTH
+    val right = wallX + Wall.WIDTH
     return if (opening == null) {
-        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, GameCore.BOTTOM)
+        circleRect(Moth.X, mothY, Moth.RADIUS, wallX, Playfield.TOP, right, Playfield.BOTTOM)
     } else {
-        circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, GameCore.TOP, right, opening.top) ||
-            circleRect(GameCore.BIRD_X, mothY, GameCore.BIRD_RADIUS, wallX, opening.bottom, right, GameCore.BOTTOM)
+        circleRect(Moth.X, mothY, Moth.RADIUS, wallX, Playfield.TOP, right, opening.top) ||
+            circleRect(Moth.X, mothY, Moth.RADIUS, wallX, opening.bottom, right, Playfield.BOTTOM)
     }
 }
 
@@ -51,6 +51,11 @@ internal class Wall(
     private val movement: WallMovement = WallMovement.Stationary,
     driftPhase: Float = 0f,
 ) : PulseTarget {
+    companion object {
+        const val WIDTH = 52f
+        const val DRIFT_RATE = 1.7f
+    }
+
     var x = x
         private set
     private var cutCenter = gapCenter
@@ -84,7 +89,7 @@ internal class Wall(
     val openingVelocity: Float?
         get() = if (cutCenter != null && movement is WallMovement.DriftThroughCut) driftVelocity else null
 
-    val driftVelocity: Float get() = driftAmplitude * GameCore.DRIFT_RATE * cos(driftPhase)
+    val driftVelocity: Float get() = driftAmplitude * DRIFT_RATE * cos(driftPhase)
 
     fun advance(
         scroll: Float,
@@ -92,13 +97,13 @@ internal class Wall(
     ) {
         x -= scroll
         if (cutCenter != null) openAge += dt
-        if (cutCenter == null || movement is WallMovement.DriftThroughCut) driftPhase += GameCore.DRIFT_RATE * dt
+        if (cutCenter == null || movement is WallMovement.DriftThroughCut) driftPhase += DRIFT_RATE * dt
         missAge = max(0f, missAge - dt)
     }
 
     /** Scores this wall if the moth has just cleared its back edge. Returns whether it did. */
     fun scoreIfCleared(): Boolean {
-        val cleared = x + GameCore.WALL_WIDTH < GameCore.BIRD_X - GameCore.BIRD_RADIUS
+        val cleared = x + WIDTH < Moth.X - Moth.RADIUS
         if (scored || !cleared) return false
         scored = true
         return true
@@ -131,7 +136,7 @@ internal class Wall(
         if (driftAmplitude == 0f) {
             baseCenter
         } else {
-            baseCenter + driftAmplitude * sin(driftPhase + GameCore.DRIFT_RATE * seconds)
+            baseCenter + driftAmplitude * sin(driftPhase + DRIFT_RATE * seconds)
         }
 
     override fun toString(): String =

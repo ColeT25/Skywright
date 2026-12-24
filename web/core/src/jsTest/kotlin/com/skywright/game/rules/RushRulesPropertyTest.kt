@@ -4,7 +4,6 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossReward
 import com.skywright.game.CompletionDecision
 import com.skywright.game.FlightProgress
-import com.skywright.game.GameCore
 import com.skywright.game.ModeOpening
 import com.skywright.game.ModeStep
 import com.skywright.game.RushRules
@@ -67,8 +66,8 @@ class RushRulesPropertyTest {
             generate = { random -> RushMilestone(random.nextInt(1, BossKind.entries.size + 1), random.nextInt(1, 20) / 8f) },
         ) { (defeated, elapsed) ->
             val opening = RushRules()
-            assertEquals(GameCore.RUSH_OPENING, opening.breather)
-            val reward = BossReward.Apply(defeated, RushRules(GameCore.RUSH_BREATHER))
+            assertEquals(RushRules.OPENING_SECONDS, opening.breather)
+            val reward = BossReward.Apply(defeated, RushRules(RushRules.BREATHER_SECONDS))
             assertEquals(reward, opening.afterBossDefeated(score = defeated - 1, bossesDefeated = defeated))
 
             val facts = StepFacts(defeated, bossPresent = false, bossesDefeated = defeated, allWallsScored = true, lastWall = null)
@@ -76,7 +75,7 @@ class RushRulesPropertyTest {
             if (defeated == BossKind.entries.size) {
                 assertEquals(ModeStep.Apply(reward.rules, CompletionDecision.Win), reward.rules.afterStep(facts, elapsed))
             } else {
-                val remaining = GameCore.RUSH_BREATHER - elapsed
+                val remaining = RushRules.BREATHER_SECONDS - elapsed
                 val next = RushRules(remaining)
                 assertEquals(ModeStep.Apply(next), reward.rules.afterStep(facts, elapsed))
                 val spawn = CompletionDecision.SpawnBoss(BossKind.entries[defeated])

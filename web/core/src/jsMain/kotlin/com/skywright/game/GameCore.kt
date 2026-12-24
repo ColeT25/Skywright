@@ -40,45 +40,14 @@ class GameCore internal constructor(
         mode: GameMode = GameMode.Endless(),
         seed: Int = DEFAULT_SEED,
         invincible: Boolean = false,
-    ) : this(mode, seed, DAWN_SECONDS, invincible, { Random(it) })
+    ) : this(mode, seed, EndlessRules.DEFAULT_DAWN_SECONDS, invincible, { Random(it) })
 
     /** The seed this run draws its randomness from. */
     val seed = seed
 
     companion object {
-        const val WIDTH = 360f
-        const val HEIGHT = 720f
-        const val TOP = 58f
-        const val BOTTOM = 660f
-        const val BIRD_X = 96f
-        const val BIRD_RADIUS = 12f
-        const val WALL_WIDTH = 52f
-        const val GRAVITY = 850f
-        const val FLAP_SPEED = -280f
-        const val HOLD_SECONDS = 0.18f
-
         /** The seed a flight uses when none is chosen. */
         const val DEFAULT_SEED = 19
-
-        internal const val PULSE_SPEED = 520f
-        internal const val SHOT_COOLDOWN = 0.9f
-        internal const val GLIDE_GRAVITY = 365f
-        internal const val GLIDE_FALL_LIMIT = 195f
-        internal const val GLIDE_BOOST_MAX = 40f
-        internal const val GLIDE_BOOST_ACCEL = 30f
-        internal const val GLIDE_BOOST_DECEL = 100f
-        internal const val GUST_WIDTH = 112f
-        internal const val GUST_DRIFT = 205f
-        internal const val GUST_RECOVERY_DISTANCE = 350f
-        internal const val DRIFT_RATE = 1.7f
-        internal const val BOSS_BONUS = 5
-        internal const val BOSS_MIN_INTERVAL = 120f
-        internal const val BOSS_MAX_INTERVAL = 180f
-        internal const val RUSH_OPENING = 1f
-        internal const val ENRAGED_SCROLL = 0.6f
-        internal const val GUST_DISPERSE_SECONDS = 0.5f
-        internal const val RUSH_BREATHER = 2.5f
-        private const val DAWN_SECONDS = 300f
     }
 
     private val random = newRandom(seed)
@@ -217,7 +186,7 @@ class GameCore internal constructor(
     /** Input timestamps keep dropped frames from misclassifying a hold. */
     fun endPress(heldSeconds: Float) {
         if (!world.moth.pressed) return
-        val wasGlide = world.moth.gliding || heldSeconds >= HOLD_SECONDS
+        val wasGlide = world.moth.gliding || heldSeconds >= GLIDE_HOLD_SECONDS
         cancelPress()
         if (wasGlide) fire()
     }

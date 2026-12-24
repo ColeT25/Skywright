@@ -20,7 +20,7 @@ class FlightFrameTest {
 
         game.beginPress()
         assertTrue(game.aimState().canFire)
-        game.endPress(GameCore.HOLD_SECONDS)
+        game.endPress(GLIDE_HOLD_SECONDS)
         val fired = game.frame()
         assertEquals(ShotStatus.IN_FLIGHT, fired.aim.status)
         assertEquals(PulseView(110f, 350f), fired.aim.pulse)
@@ -45,7 +45,7 @@ class FlightFrameTest {
         assertNull(game.frame().shotGuide)
 
         game.beginPress()
-        game.endPress(GameCore.HOLD_SECONDS)
+        game.endPress(GLIDE_HOLD_SECONDS)
         val firedFrom = game.frame().moth.y
         assertEquals(ShotGuide(firedFrom, SkyEffects.GUIDE_SECONDS), game.frame().shotGuide)
 
@@ -63,7 +63,7 @@ class FlightFrameTest {
         val game = GameCore(GameMode.Practice(listOf(PracticeWall(160f, 400f, 164f))))
         val step = 0.1f
         game.beginPress()
-        game.endPress(GameCore.HOLD_SECONDS)
+        game.endPress(GLIDE_HOLD_SECONDS)
         assertTrue(game.frame().sparks.isEmpty())
 
         game.update(step)
@@ -78,7 +78,7 @@ class FlightFrameTest {
         val game = GameCore(GameMode.Practice(listOf(PracticeWall(160f, 550f, 164f))))
         val step = 0.1f
         game.beginPress()
-        game.endPress(GameCore.HOLD_SECONDS)
+        game.endPress(GLIDE_HOLD_SECONDS)
         assertEquals(
             0f,
             game

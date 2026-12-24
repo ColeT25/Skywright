@@ -5,12 +5,13 @@ import com.skywright.game.Campaign
 import com.skywright.game.CompletionDecision
 import com.skywright.game.FlightLevel
 import com.skywright.game.FlightProgress
-import com.skywright.game.GameCore
 import com.skywright.game.LevelRules
 import com.skywright.game.LevelWall
 import com.skywright.game.ModeOpening
 import com.skywright.game.ModeStep
+import com.skywright.game.Moth
 import com.skywright.game.StepFacts
+import com.skywright.game.Wall
 import com.skywright.game.checkProperty
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,7 +102,7 @@ class LevelRulesPropertyTest {
             },
         ) { (level, cleared, fraction) ->
             val rules = LevelRules(level)
-            val offset = GameCore.WALL_WIDTH + GameCore.BIRD_RADIUS - GameCore.BIRD_X
+            val offset = Wall.WIDTH + Moth.RADIUS - Moth.X
             val previous = level.walls.getOrNull(cleared - 1)?.let { it.x + offset } ?: 0f
             val next = level.walls[cleared].x + offset
             val distance = previous + (next - previous) * fraction

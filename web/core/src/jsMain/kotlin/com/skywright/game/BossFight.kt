@@ -208,7 +208,7 @@ internal fun volleyGapFor(
             else -> mothY > BossFight.HOME_Y
         }
     val gap = if (upward) mothY - distance else mothY + distance
-    return gap.coerceIn(GameCore.TOP + 100f, GameCore.BOTTOM - 100f)
+    return gap.coerceIn(Playfield.TOP + 100f, Playfield.BOTTOM - 100f)
 }
 
 /** A lone blast's velocity from its start toward the moth's height, kept to where a blast can fly. */
@@ -217,8 +217,8 @@ internal fun blastVelocity(
     fromY: Float,
     mothY: Float,
 ): BlastVelocity {
-    val dx = GameCore.BIRD_X - fromX
-    val dy = mothY.coerceIn(GameCore.TOP + BossFight.SHOT_RADIUS, GameCore.BOTTOM - BossFight.SHOT_RADIUS) - fromY
+    val dx = Moth.X - fromX
+    val dy = mothY.coerceIn(Playfield.TOP + BossFight.SHOT_RADIUS, Playfield.BOTTOM - BossFight.SHOT_RADIUS) - fromY
     val length = sqrt(dx * dx + dy * dy)
     return BlastVelocity(dx / length * BossFight.BLAST_SPEED, dy / length * BossFight.BLAST_SPEED)
 }
@@ -285,7 +285,7 @@ internal class BossFight(
         const val BASE_HIT_RADIUS = 32f
         const val ENTER_SPEED = 260f
         const val RETURN_SPEED = 430f
-        const val OFFSCREEN_X = GameCore.WIDTH + 70f
+        const val OFFSCREEN_X = Playfield.WIDTH + 70f
         const val HIT_FLASH = 0.3f
         const val SHOT_RADIUS = 13f
         const val BLAST_SPEED = 280f
@@ -387,7 +387,7 @@ internal class BossFight(
     val defeated: Boolean get() = state == BossState.DEFEATED
 
     /** True once the defeated bird has tumbled out of view. */
-    val gone: Boolean get() = defeated && y > GameCore.BOTTOM + 80f * kind.scale
+    val gone: Boolean get() = defeated && y > Playfield.BOTTOM + 80f * kind.scale
 
     val damage: Int get() = kind.health - health
 
@@ -402,7 +402,7 @@ internal class BossFight(
 
     fun hittable(): Boolean =
         state != BossState.SWOOP && !defeated && state != BossState.ENRAGE && !inIntermission &&
-            x <= GameCore.WIDTH - 12f
+            x <= Playfield.WIDTH - 12f
 
     fun aligned(pulseY: Float): Boolean = abs(pulseY - y) <= hitRadius
 
@@ -447,7 +447,7 @@ internal class BossFight(
         pulseY: Float,
     ): PulseResult {
         if (pulseX < x - radius) return PulseResult.InFlight
-        val event = strike(pulseY) ?: return PulseResult.Miss(min(x, GameCore.WIDTH), pulseY.coerceIn(GameCore.TOP, GameCore.BOTTOM))
+        val event = strike(pulseY) ?: return PulseResult.Miss(min(x, Playfield.WIDTH), pulseY.coerceIn(Playfield.TOP, Playfield.BOTTOM))
         return PulseResult.Hit(x, pulseY, event)
     }
 
@@ -477,8 +477,8 @@ internal class BossFight(
     fun volleyHeights(gap: Float = volleyGap): List<Float> {
         val half = (if (enraged) ENRAGED_VOLLEY_GAP else VOLLEY_GAP) / 2f
         val heights = mutableListOf<Float>()
-        var height = GameCore.TOP + SHOT_RADIUS
-        while (height <= GameCore.BOTTOM - SHOT_RADIUS) {
+        var height = Playfield.TOP + SHOT_RADIUS
+        while (height <= Playfield.BOTTOM - SHOT_RADIUS) {
             if (abs(height - gap) > half + SHOT_RADIUS) heights += height
             height += VOLLEY_SPACING
         }
@@ -514,7 +514,7 @@ internal class BossFight(
         stateTime += step
         bobPhase += step * 1.7f
         shotList.forEach { it.advance(step) }
-        shotList.removeAll { it.x < -it.radius - 10f || it.y < GameCore.TOP - 60f || it.y > GameCore.BOTTOM + 60f }
+        shotList.removeAll { it.x < -it.radius - 10f || it.y < Playfield.TOP - 60f || it.y > Playfield.BOTTOM + 60f }
         when (state) {
             BossState.ENTER -> {
                 x = (x - ENTER_SPEED * step).coerceAtLeast(HOME_X)
@@ -681,7 +681,7 @@ internal class BossFight(
     }
 
     private fun telegraph(mothY: Float) {
-        targetY = mothY.coerceIn(GameCore.TOP + radius, GameCore.BOTTOM - radius)
+        targetY = mothY.coerceIn(Playfield.TOP + radius, Playfield.BOTTOM - radius)
         stepEvents += GameEvent.BOSS_CRY
         enter(BossState.TELEGRAPH)
     }

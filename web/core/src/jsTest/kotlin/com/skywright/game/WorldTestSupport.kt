@@ -42,5 +42,5 @@ internal fun World.recharge() {
 internal fun WindGust.fadedTo(strength: Float): WindGust =
     apply {
         disperse()
-        advance(0f, (1f - strength) * GameCore.GUST_DISPERSE_SECONDS)
+        advance(0f, (1f - strength) * WindGust.DISPERSE_SECONDS)
     }

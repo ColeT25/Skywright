@@ -4,10 +4,10 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossMove
 import com.skywright.game.BossState
 import com.skywright.game.BossView
-import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import com.skywright.game.OpeningBoss
+import com.skywright.game.Playfield
 import com.skywright.game.ShotStatus
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -46,10 +46,10 @@ fun observe(
     if (mode is GameMode.Endless) fields["sunrise"] = percent(frame.progress)
     fields["moth"] =
         linkedMapOf(
-            "x" to GameCore.BIRD_X,
+            "x" to frame.moth.x,
             "y" to frame.moth.y,
             "vy" to frame.moth.vy,
-            "radius" to GameCore.BIRD_RADIUS,
+            "radius" to frame.moth.radius,
             "held" to run.holding,
             "gliding" to frame.moth.gliding,
         )
@@ -79,10 +79,11 @@ fun observe(
                 "aligned" to (aim.canFire && aim.target?.aligned == true),
             )
     }
-    fields["sky"] = linkedMapOf("top" to GameCore.TOP, "bottom" to GameCore.BOTTOM, "width" to GameCore.WIDTH, "scroll" to frame.wallSpeed)
+    fields["sky"] =
+        linkedMapOf("top" to Playfield.TOP, "bottom" to Playfield.BOTTOM, "width" to Playfield.WIDTH, "scroll" to frame.wallSpeed)
     fields["walls"] =
-        frame.walls.filter { it.x < GameCore.WIDTH && it.x + GameCore.WALL_WIDTH > 0f }.map { wall ->
-            val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to GameCore.WALL_WIDTH)
+        frame.walls.filter { it.x < Playfield.WIDTH && it.x + it.width > 0f }.map { wall ->
+            val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to wall.width)
             val opening = wall.opening
             if (opening == null) {
                 entry["band"] =
@@ -98,7 +99,7 @@ fun observe(
             entry
         }
     fields["drafts"] =
-        frame.gusts.filter { it.x < GameCore.WIDTH && it.x + it.width > 0f }.map {
+        frame.gusts.filter { it.x < Playfield.WIDTH && it.x + it.width > 0f }.map {
             linkedMapOf(
                 "x" to it.x,
                 "width" to it.width,
@@ -180,7 +181,7 @@ private fun describeBoss(
                     else -> boss.state.name.lowercase()
                 },
         )
-    if (boss.x - boss.radius < GameCore.WIDTH) {
+    if (boss.x - boss.radius < Playfield.WIDTH) {
         entry["x"] = boss.x
         entry["y"] = boss.y
         entry["radius"] = boss.radius
@@ -201,7 +202,7 @@ private fun describeBoss(
         else -> Unit
     }
     val shots =
-        boss.shots.filter { it.x - it.radius < GameCore.WIDTH }.map { shot ->
+        boss.shots.filter { it.x - it.radius < Playfield.WIDTH }.map { shot ->
             linkedMapOf<String, Any?>(
                 "x" to shot.x,
                 "y" to shot.y,

@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 class WallTest {
     @Test fun aDriftingBandCanBeSampledAtAFuturePhase() {
         val wall = Wall(300f, baseCenter = 350f, movement = WallMovement.DriftUntilCut(40f))
-        val quarterCycle = PI.toFloat() / (2f * GameCore.DRIFT_RATE)
+        val quarterCycle = PI.toFloat() / (2f * Wall.DRIFT_RATE)
 
         assertEquals(350f, wall.weakCenter)
         assertEquals(390f, wall.weakCenterIn(quarterCycle), 0.001f)
@@ -33,7 +33,7 @@ class WallTest {
             val fixed = Wall(300f, baseCenter = center, movement = WallMovement.DriftUntilCut(amplitude), driftPhase = phase)
             val moving = Wall(300f, baseCenter = center, movement = WallMovement.DriftThroughCut(amplitude), driftPhase = phase)
             val cutCenter = fixed.weakCenterIn(step)
-            val cutPhase = phase + GameCore.DRIFT_RATE * step
+            val cutPhase = phase + Wall.DRIFT_RATE * step
 
             for (wall in listOf(fixed, moving)) {
                 assertNull(wall.opening)
@@ -51,7 +51,7 @@ class WallTest {
 
             assertEquals(cutPhase, fixed.driftPhase)
             assertEquals(WallOpening(cutCenter - 82f, cutCenter + 82f), fixed.opening)
-            assertEquals(cutPhase + GameCore.DRIFT_RATE * step, moving.driftPhase)
+            assertEquals(cutPhase + Wall.DRIFT_RATE * step, moving.driftPhase)
             assertEquals(WallOpening(nextCenter - 82f, nextCenter + 82f), moving.opening)
         }
     }

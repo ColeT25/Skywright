@@ -67,7 +67,7 @@ data class PracticeWall(
         require(x.isFinite()) { "Practice wall x must be finite." }
         val top = center - openingHeight / 2f
         val bottom = center + openingHeight / 2f
-        require(GameCore.TOP <= top && top < bottom && bottom <= GameCore.BOTTOM) {
+        require(Playfield.TOP <= top && top < bottom && bottom <= Playfield.BOTTOM) {
             "A practice wall opening must have positive height and fit inside the sky."
         }
     }

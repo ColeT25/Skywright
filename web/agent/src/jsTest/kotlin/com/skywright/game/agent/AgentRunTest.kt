@@ -1,7 +1,6 @@
 package com.skywright.game.agent
 
 import com.skywright.game.Campaign
-import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
@@ -16,10 +15,14 @@ import kotlin.test.assertTrue
 class AgentRunTest {
     @Test fun aTimedCommandLetsTheTurnPassBeforeTheInputLands() {
         val run = AgentRun(RunSetup("1-1"))
+        val launchVelocity =
+            run.core
+                .frame()
+                .moth.vy
         run.perform(Command.Flap)
         assertEquals(RunSetup.DEFAULT_TURN_TICKS, run.tick)
         assertEquals(
-            GameCore.FLAP_SPEED,
+            launchVelocity,
             run.core
                 .frame()
                 .moth.vy,
@@ -130,9 +133,9 @@ class AgentRunTest {
     private fun pilot(run: AgentRun): Command {
         val frame = run.core.frame()
         val turn = run.setup.turnTicks * AgentRun.STEP
-        // Where the moth will be when this command's input lands, ignoring drafts.
-        val landing = frame.moth.y + frame.moth.vy * turn + GameCore.GRAVITY * turn * turn / 2f
-        val wall = frame.walls.firstOrNull { it.x + GameCore.WALL_WIDTH > GameCore.BIRD_X - GameCore.BIRD_RADIUS }
+        // Estimate where the next input will land using the pilot's model of gravity.
+        val landing = frame.moth.y + frame.moth.vy * turn + 850f * turn * turn / 2f
+        val wall = frame.walls.firstOrNull { it.x + it.width > frame.moth.x - frame.moth.radius }
         val goal = wall?.opening?.let { (it.top + it.bottom) / 2f } ?: wall?.weakCenter ?: 350f
         if (wall != null && wall.opening == null && frame.aim.canFire && abs(landing - goal) < wall.weakHalfHeight / 2f) {
             return Command.Glide(12)

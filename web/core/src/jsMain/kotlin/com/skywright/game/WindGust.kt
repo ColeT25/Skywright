@@ -11,6 +11,12 @@ internal class WindGust(
     val width: Float,
     val direction: Int,
 ) {
+    companion object {
+        const val DEFAULT_WIDTH = 112f
+        const val FULL_PUSH_SPEED = 205f
+        const val DISPERSE_SECONDS = 0.5f
+    }
+
     var x = x
         private set
 
@@ -35,7 +41,7 @@ internal class WindGust(
         dt: Float,
     ) {
         x -= scroll
-        if (dispersing) strength = max(0f, strength - dt / GameCore.GUST_DISPERSE_SECONDS)
+        if (dispersing) strength = max(0f, strength - dt / DISPERSE_SECONDS)
     }
 
     /** Signed fraction of the full wind speed at this horizontal position. */

@@ -32,7 +32,7 @@ class WallPulseTest {
             assertEquals(PulseResult.InFlight, wall.resolve(before, outside))
             assertEquals(PulseResult.InFlight, opened.resolve(before, inside))
             assertEquals(wall.cutAt(wall.center), wall.resolve(after, inside))
-            assertEquals(PulseResult.Miss(wall.x, outside.coerceIn(GameCore.TOP, GameCore.BOTTOM)), wall.resolve(after, outside))
+            assertEquals(PulseResult.Miss(wall.x, outside.coerceIn(Playfield.TOP, Playfield.BOTTOM)), wall.resolve(after, outside))
             assertEquals(PulseResult.Spent, opened.resolve(after, inside))
         }
     }
@@ -45,7 +45,7 @@ class WallPulseTest {
     }
 
     @Test fun anArrivingPulseCanOnlyCutAheadOfTheMothsLeadingEdge() {
-        val cutoff = GameCore.BIRD_X + GameCore.BIRD_RADIUS
+        val cutoff = Moth.X + Moth.RADIUS
         val wall = TargetWall(x = cutoff, center = 350f, halfHeight = 30f)
         val ahead = wall.copy(x = cutoff + 0.25f)
         val behind = wall.copy(x = cutoff - 0.25f)

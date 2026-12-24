@@ -12,7 +12,7 @@ class MothTest {
 
             moth.flap()
 
-            assertEquals(GameCore.FLAP_SPEED, moth.vy)
+            assertEquals(Moth.FLAP_SPEED, moth.vy)
         }
     }
 
@@ -23,11 +23,11 @@ class MothTest {
         assertTrue(moth.pressed)
         assertFalse(moth.gliding)
 
-        moth.advance(GameCore.HOLD_SECONDS / 2f)
-        assertEquals(GameCore.HOLD_SECONDS / 2f, moth.pressTime)
+        moth.advance(GLIDE_HOLD_SECONDS / 2f)
+        assertEquals(GLIDE_HOLD_SECONDS / 2f, moth.pressTime)
         assertFalse(moth.gliding)
 
-        moth.advance(GameCore.HOLD_SECONDS)
+        moth.advance(GLIDE_HOLD_SECONDS)
         assertTrue(moth.gliding)
 
         moth.cancelHold()
@@ -39,7 +39,7 @@ class MothTest {
     @Test fun aNewHoldStartsCountingAgain() {
         val moth = Moth()
         moth.beginHold()
-        moth.advance(GameCore.HOLD_SECONDS)
+        moth.advance(GLIDE_HOLD_SECONDS)
         assertTrue(moth.gliding)
 
         moth.beginHold()
@@ -62,7 +62,7 @@ class MothTest {
             moth.advance(dt)
 
             assertEquals(expected, MothMotion(moth.pressTime, moth.gliding, moth.glideBoost, moth.vy))
-            assertEquals(maxOf(0f, GameCore.SHOT_COOLDOWN - dt), moth.shotCooldown, "The recharge stops at zero")
+            assertEquals(maxOf(0f, Moth.SHOT_COOLDOWN - dt), moth.shotCooldown, "The recharge stops at zero")
         }
     }
 }

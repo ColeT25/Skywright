@@ -53,11 +53,11 @@ class BossFightTest {
         runUntil(boss, mothY = 300f) { it.state == BossState.SWOOP }
         var caught = false
         runUntil(boss, mothY = 300f) {
-            caught = caught || it.touches(GameCore.BIRD_X, 300f, GameCore.BIRD_RADIUS)
+            caught = caught || it.touches(Moth.X, 300f, Moth.RADIUS)
             it.state != BossState.SWOOP
         }
         assertTrue(caught)
-        assertFalse(boss.touches(GameCore.BIRD_X, 420f, GameCore.BIRD_RADIUS))
+        assertFalse(boss.touches(Moth.X, 420f, Moth.RADIUS))
     }
 
     @Test fun doubleSwoopBirdsTelegraphAgainBeforeHovering() {
@@ -81,7 +81,7 @@ class BossFightTest {
         assertEquals(GameEvent.BOSS_DOWN, boss.strike(boss.y))
         assertTrue(boss.defeated)
         assertFalse(boss.hittable())
-        assertFalse(boss.touches(boss.x, boss.y, GameCore.BIRD_RADIUS), "A falling bird is harmless")
+        assertFalse(boss.touches(boss.x, boss.y, Moth.RADIUS), "A falling bird is harmless")
         runUntil(boss) { it.gone }
         assertTrue(boss.spin > 0f)
     }
@@ -111,9 +111,9 @@ class BossFightTest {
         // The blast leaves the beak, exactly where the charge was drawn...
         assertEquals(boss.x + BossFight.BEAK_X * boss.kind.scale, shot.x, 2f)
         assertEquals(boss.y + BossFight.BEAK_Y * boss.kind.scale, shot.y, 2f)
-        assertTrue(boss.shotHits(shot.x, shot.y, GameCore.BIRD_RADIUS))
+        assertTrue(boss.shotHits(shot.x, shot.y, Moth.RADIUS))
         // ...and is aimed at where the moth was when it fired.
-        assertEquals(250f, shot.heightAt(GameCore.BIRD_X), 0.5f)
+        assertEquals(250f, shot.heightAt(Moth.X), 0.5f)
         assertEquals(BossFight.BLAST_SPEED, kotlin.math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy), 0.1f)
         val startX = shot.x
         val startY = shot.y
@@ -184,19 +184,19 @@ class BossFightTest {
         assertTrue(heights.none { kotlin.math.abs(it - boss.volleyGap) < BossFight.VOLLEY_GAP / 2f })
         // Neighboring blasts overlap enough that the moth cannot slip between them.
         heights.zipWithNext().filter { (a, b) -> b - a < 100f }.forEach { (a, b) ->
-            assertTrue(b - a - 2 * BossFight.SHOT_RADIUS < 2 * GameCore.BIRD_RADIUS)
+            assertTrue(b - a - 2 * BossFight.SHOT_RADIUS < 2 * Moth.RADIUS)
         }
         runUntil(boss, mothY = 500f) { it.state != BossState.CHARGE }
         // Every blast bursts out of the beak, then fans out to its lane.
         val beakY = boss.shots.first().y
         assertTrue(boss.shots.all { it.y == beakY })
         assertEquals(heights, boss.shots.map { it.laneY })
-        assertEquals(heights, boss.shots.map { it.heightAt(GameCore.BIRD_X) })
+        assertEquals(heights, boss.shots.map { it.heightAt(Moth.X) })
         repeat((BossFight.VOLLEY_FAN_SECONDS / step).toInt() + 2) { boss.update(step, 500f) }
         assertEquals(heights, boss.shots.map { it.y })
         assertTrue(boss.shots.all { it.vy == 0f })
-        assertFalse(boss.shotHits(boss.shots.first().x, boss.volleyGap, GameCore.BIRD_RADIUS))
-        assertTrue(boss.shotHits(boss.shots.first().x, 500f, GameCore.BIRD_RADIUS))
+        assertFalse(boss.shotHits(boss.shots.first().x, boss.volleyGap, Moth.RADIUS))
+        assertTrue(boss.shotHits(boss.shots.first().x, 500f, Moth.RADIUS))
     }
 
     @Test fun theKestrelEnragesForItsLastHitAndAttacksFasterAndTwice() {

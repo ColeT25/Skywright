@@ -1,5 +1,15 @@
 package com.skywright.game
 
+/** Flight coordinates shared by the simulation and its clients. */
+object Playfield {
+    const val WIDTH = 360f
+    const val HEIGHT = 720f
+
+    /** Vertical limits of the flyable sky within the viewport. */
+    const val TOP = 58f
+    const val BOTTOM = 660f
+}
+
 /** A view of a flight at the time [GameCore.frame] was called. Reads do not drain events. */
 data class FlightFrame(
     val mode: GameMode,
@@ -26,7 +36,10 @@ data class MothView(
     val y: Float,
     val vy: Float,
     val gliding: Boolean,
-)
+) {
+    val x: Float get() = Moth.X
+    val radius: Float get() = Moth.RADIUS
+}
 
 enum class AimTargetKind { WALL, BOSS }
 
@@ -66,7 +79,9 @@ data class WallView(
     val openingVelocity: Float?,
     val openAge: Float,
     val missAge: Float,
-)
+) {
+    val width: Float get() = Wall.WIDTH
+}
 
 data class GustView(
     val x: Float,

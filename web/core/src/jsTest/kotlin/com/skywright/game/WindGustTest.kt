@@ -74,14 +74,14 @@ class WindGustTest {
             assertEquals(200f - scroll, calm.x)
             assertEquals(200f - scroll, dispersing.x)
             assertEquals(1f, calm.strength)
-            assertEquals(1f - dt / GameCore.GUST_DISPERSE_SECONDS, dispersing.strength)
+            assertEquals(1f - dt / WindGust.DISPERSE_SECONDS, dispersing.strength)
         }
     }
 
     @Test fun aDispersingDraftFadesToNothingAndNoFurther() {
         val draft = WindGust(200f, 112f, 1).apply { disperse() }
 
-        draft.advance(0f, GameCore.GUST_DISPERSE_SECONDS * 2f)
+        draft.advance(0f, WindGust.DISPERSE_SECONDS * 2f)
 
         assertEquals(0f, draft.strength)
     }
