@@ -92,6 +92,7 @@ GitHub Actions runs the checks on pull requests and pushes to `main`. To run the
 ```sh
 npm --prefix web ci
 npm --prefix web run format:check
+npm --prefix web run lint
 bash ./gradlew -p web --warning-mode fail spotlessCheck jsBrowserDistribution agentDistribution
 npm --prefix web run test:coverage
 npm --prefix web run test:agent
@@ -101,7 +102,7 @@ npm --prefix web run test:browser
 
 Use `bash ./gradlew -p web spotlessApply` to format Kotlin and `npm --prefix web run format` to format the handwritten web files. Kotlin compilation enables progressive mode and treats warnings as errors.
 
-`spotlessCheck` also runs `checkCoreDependencies`, which flags references to `GameCore` from other production Kotlin files in `core`.
+`spotlessCheck` also runs `checkCoreDependencies`. Production `core` code receives time and seeded randomness from the simulation and keeps platform APIs in the browser and CLI adapters. Only the orchestrator's own source file can reference `GameCore` inside production `core`. The `core` compiler uses strict explicit API mode, so public declarations must spell out their visibility and types where Kotlin requires them.
 
 The coverage report discovers Kotlin files under each web module’s `src/jsMain/kotlin` directory. New production files automatically get a 95% Node line-coverage floor. The verifier checks that every discovered file appears in the report and that gated files have executed code mapped back to their Kotlin source. The HTML report is at `web/build/coverage/report/index.html`. Coverage runs disable incremental Kotlin/JS linking so the source maps include unchanged sources.
 
