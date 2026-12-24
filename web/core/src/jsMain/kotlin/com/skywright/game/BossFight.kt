@@ -182,6 +182,52 @@ enum class BossState {
     RECOVER,
 }
 
+/** What a bird did during one [BossFight.update], for the core to act on. */
+internal data class BossStep(
+    val events: List<GameEvent> = emptyList(),
+    /** The bird settled and wants a draft in the sky. */
+    val raisesDraft: Boolean = false,
+    /** The bird has left the sky, and its gauntlet's walls should fly in. */
+    val opensGauntlet: Boolean = false,
+)
+
+/**
+ * Where a volley opens for a moth at [mothY], [distance] away. Inside a draft
+ * ([draft]: -1 up, 1 down) it opens the way the draft pushes; otherwise it opens
+ * toward the middle of the sky, so the moth has to move.
+ */
+internal fun volleyGapFor(
+    mothY: Float,
+    draft: Int,
+    distance: Float,
+): Float {
+    val upward =
+        when {
+            draft < 0 -> true
+            draft > 0 -> false
+            else -> mothY > BossFight.HOME_Y
+        }
+    val gap = if (upward) mothY - distance else mothY + distance
+    return gap.coerceIn(GameCore.TOP + 100f, GameCore.BOTTOM - 100f)
+}
+
+/** A lone blast's velocity from its start toward the moth's height, kept to where a blast can fly. */
+internal fun blastVelocity(
+    fromX: Float,
+    fromY: Float,
+    mothY: Float,
+): BlastVelocity {
+    val dx = GameCore.BIRD_X - fromX
+    val dy = mothY.coerceIn(GameCore.TOP + BossFight.SHOT_RADIUS, GameCore.BOTTOM - BossFight.SHOT_RADIUS) - fromY
+    val length = sqrt(dx * dx + dy * dy)
+    return BlastVelocity(dx / length * BossFight.BLAST_SPEED, dy / length * BossFight.BLAST_SPEED)
+}
+
+internal data class BlastVelocity(
+    val vx: Float,
+    val vy: Float,
+)
+
 /**
  * An air blast fired from a boss's beak. A lone blast flies in a straight line
  * toward where the moth was when it fired. Volley blasts fan out from the beak
@@ -196,13 +242,13 @@ internal class BossShot(
     val radius: Float = BossFight.SHOT_RADIUS,
 ) {
     var x = x
-        internal set
+        private set
     var y = y
-        internal set
+        private set
     var vy = vy
-        internal set
+        private set
 
-    internal fun advance(dt: Float) {
+    fun advance(dt: Float) {
         x += vx * dt
         y += vy * dt
         val lane = laneY ?: return
@@ -226,13 +272,12 @@ internal class BossShot(
  * Once enraged, everything the bird does runs at [ENRAGED_TEMPO] speed, but
  * each warning still lasts at least [MIN_WARNING] seconds.
  *
- * Only [GameCore] creates and drives a fight. The bird reports what it does
- * through [emit], which the core supplies, so it never sees how events are kept.
+ * Only [GameCore] creates and drives a fight. The bird returns what it did from
+ * [update] and [strike], and the core decides what to do about it.
  */
 internal class BossFight(
     val kind: BossKind,
-    private val emit: (GameEvent) -> Unit,
-) {
+) : PulseTarget {
     companion object {
         const val HOME_X = 288f
         const val HOME_Y = 360f
@@ -254,9 +299,9 @@ internal class BossFight(
         const val VOLLEY_GAP = 150f
         const val ENRAGED_VOLLEY_GAP = 126f
         const val ENRAGE_SECONDS = 1.2f
-        internal const val GAUNTLET_MAX_BASE_SPEED = 135f
-        internal const val GAUNTLET_OPENING_HEIGHT = 232f
-        internal const val GAUNTLET_RECOVERY_SECONDS = 1f
+        const val GAUNTLET_MAX_BASE_SPEED = 135f
+        const val GAUNTLET_OPENING_HEIGHT = 232f
+        const val GAUNTLET_RECOVERY_SECONDS = 1f
         const val ENRAGED_TEMPO = 1.3f
         const val MIN_WARNING = 0.6f
         const val HEARTBEAT_SECONDS = 0.7f
@@ -275,7 +320,7 @@ internal class BossFight(
 
     /** The health at which this bird becomes enraged, or null if it never does. */
     private val enrageAt = (kind as? EnrageableBoss)?.enrageAt
-    internal val gauntlet = (kind as? EnrageableBoss)?.gauntlet.orEmpty()
+    val gauntlet = (kind as? EnrageableBoss)?.gauntlet.orEmpty()
 
     /** The retreat warning, wall run and recovery all use the moth's clock. */
     val inIntermission: Boolean
@@ -283,7 +328,7 @@ internal class BossFight(
             state == BossState.RETREAT || state == BossState.GAUNTLET || state == BossState.RECOVER ||
                 (state == BossState.ENRAGE && gauntlet.isNotEmpty())
 
-    internal fun finishGauntlet() {
+    fun finishGauntlet() {
         check(state == BossState.GAUNTLET)
         enter(BossState.RECOVER)
     }
@@ -336,10 +381,8 @@ internal class BossFight(
     private var bobPhase = 0f
     private var fallSpeed = 0f
     private var heartbeat = 0f
-    private var draft = 0
-
-    /** Set when the boss settles and wants the core to add a draft. */
-    internal var windRequested = false
+    private val stepEvents = mutableListOf<GameEvent>()
+    private var draftRaised = false
 
     val defeated: Boolean get() = state == BossState.DEFEATED
 
@@ -363,18 +406,18 @@ internal class BossFight(
 
     fun aligned(pulseY: Float): Boolean = abs(pulseY - y) <= hitRadius
 
-    /** Returns true when the burst lands. */
-    internal fun strike(pulseY: Float): Boolean {
-        if (!hittable() || !aligned(pulseY)) return false
+    /** What a burst at [pulseY] did to the bird, or null if it missed, which changes nothing. */
+    fun strike(pulseY: Float): GameEvent? {
+        if (!hittable() || !aligned(pulseY)) return null
         health--
         hitFlash = HIT_FLASH
-        when {
+        return when {
             health <= 0 -> {
                 enter(BossState.DEFEATED)
                 fallSpeed = -140f
                 charging = null
                 shotList.clear()
-                emit(GameEvent.BOSS_DOWN)
+                GameEvent.BOSS_DOWN
             }
             !enraged && enrageAt != null && health <= enrageAt -> {
                 enraged = true
@@ -382,7 +425,7 @@ internal class BossFight(
                 queued.clear()
                 if (gauntlet.isNotEmpty()) shotList.clear()
                 enter(BossState.ENRAGE)
-                emit(GameEvent.BOSS_ENRAGE)
+                GameEvent.BOSS_ENRAGE
             }
             else -> {
                 // A hit while charging knocks the attack, and the rest of the combo, out of a calm
@@ -392,14 +435,24 @@ internal class BossFight(
                     queued.clear()
                     enter(BossState.HOVER)
                 }
-                emit(GameEvent.BOSS_HIT)
+                GameEvent.BOSS_HIT
             }
         }
-        return true
+    }
+
+    override fun aimFrom(mothY: Float): AimTarget = AimTarget(AimTargetKind.BOSS, x - radius, aligned(mothY))
+
+    override fun receivePulse(
+        pulseX: Float,
+        pulseY: Float,
+    ): PulseResult {
+        if (pulseX < x - radius) return PulseResult.InFlight
+        val event = strike(pulseY) ?: return PulseResult.Miss(min(x, GameCore.WIDTH), pulseY.coerceIn(GameCore.TOP, GameCore.BOTTOM))
+        return PulseResult.Hit(x, pulseY, event)
     }
 
     /** Play-testing aid: starts the fight already enraged, at the health where enrage begins. */
-    internal fun provoke() {
+    fun provoke() {
         if (enrageAt == null || defeated) return
         health = enrageAt
         enraged = true
@@ -434,14 +487,14 @@ internal class BossFight(
 
     /**
      * Advances the fight. [draft] is the direction of any draft pushing the moth
-     * (-1 up, 1 down), so volleys never open against it.
+     * (-1 up, 1 down), so volleys never open against it. Returns what the bird did.
      */
-    internal fun update(
+    fun update(
         dt: Float,
         mothY: Float,
         draft: Int = 0,
-    ) {
-        this.draft = draft
+    ): BossStep {
+        val wasRetreating = state == BossState.RETREAT
         hitFlash = (hitFlash - dt).coerceAtLeast(0f)
         fury =
             if (enraged && !defeated && !inIntermission) {
@@ -453,7 +506,7 @@ internal class BossFight(
             heartbeat -= dt
             if (heartbeat <= 0f) {
                 heartbeat = HEARTBEAT_SECONDS
-                emit(GameEvent.BOSS_PULSE)
+                stepEvents += GameEvent.BOSS_PULSE
             }
         }
         // The roar and the fall play out in real time; everything else follows the bird's tempo.
@@ -466,11 +519,11 @@ internal class BossFight(
             BossState.ENTER -> {
                 x = (x - ENTER_SPEED * step).coerceAtLeast(HOME_X)
                 ease(bobY(), step, 4f)
-                if (x <= HOME_X) settle(HOME_Y, continueCombo = false)
+                if (x <= HOME_X) settle(HOME_Y, draft, continueCombo = false)
             }
             BossState.HOVER -> {
                 ease(bobY(), step, 4f)
-                if (stateTime >= hoverSeconds) startCombo(mothY)
+                if (stateTime >= hoverSeconds) startCombo(mothY, draft)
             }
             BossState.TELEGRAPH -> {
                 ease(targetY, step, 9f)
@@ -492,12 +545,12 @@ internal class BossFight(
                     if (x <= HOME_X) telegraph(mothY)
                 } else {
                     ease(bobY(), step, 4f)
-                    if (x <= HOME_X) settle(mothY, continueCombo = true)
+                    if (x <= HOME_X) settle(mothY, draft, continueCombo = true)
                 }
             }
             BossState.CHARGE -> {
                 ease(bobY(), step, 4f)
-                if (stateTime >= chargeSeconds) release(mothY)
+                if (stateTime >= chargeSeconds) release(mothY, draft)
             }
             BossState.ENRAGE -> {
                 ease(HOME_Y, step, 3f)
@@ -520,6 +573,10 @@ internal class BossFight(
                 x += 40f * step
                 spin += step * 7f
             }
+        }
+        return BossStep(stepEvents.toList(), draftRaised, wasRetreating && state == BossState.GAUNTLET).also {
+            stepEvents.clear()
+            draftRaised = false
         }
     }
 
@@ -545,20 +602,27 @@ internal class BossFight(
      */
     private fun settle(
         mothY: Float,
+        draft: Int,
         continueCombo: Boolean,
     ) {
         swoopsLeft = tuning.swoopsPerCycle
         // Drafts belong to the calm phase; an enraged bird's pace is hazard enough.
-        if (tuning.raisesWind && !enraged) windRequested = true
-        if (continueCombo) nextMove(mothY) else enter(BossState.HOVER)
+        if (tuning.raisesWind && !enraged) draftRaised = true
+        if (continueCombo) nextMove(mothY, draft) else enter(BossState.HOVER)
     }
 
-    private fun startCombo(mothY: Float) {
+    private fun startCombo(
+        mothY: Float,
+        draft: Int,
+    ) {
         queued.addAll(tuning.combos[comboIndex++ % tuning.combos.size])
-        nextMove(mothY)
+        nextMove(mothY, draft)
     }
 
-    private fun nextMove(mothY: Float) {
+    private fun nextMove(
+        mothY: Float,
+        draft: Int,
+    ) {
         val move = queued.removeFirstOrNull()
         if (move == null) {
             enter(BossState.HOVER)
@@ -571,30 +635,12 @@ internal class BossFight(
             }
             BossMove.BLAST -> charge(move, warning(BLAST_CHARGE))
             BossMove.VOLLEY -> {
-                volleyGap = gapAwayFrom(mothY)
+                volleyGap = volleyGapFor(mothY, draft, VOLLEY_SHIFT)
                 charge(move, warning(VOLLEY_CHARGE))
             }
         }
         // Enraged birds follow a blast or volley with a second one.
         followUps = if (enraged && move != BossMove.SWOOP) 1 else 0
-    }
-
-    /**
-     * Volleys open away from the moth so it has to move; follow-ups ask for a
-     * shorter move. Inside a draft, the opening is always the way the draft pushes.
-     */
-    private fun gapAwayFrom(
-        mothY: Float,
-        distance: Float = VOLLEY_SHIFT,
-    ): Float {
-        val upward =
-            when {
-                draft < 0 -> true
-                draft > 0 -> false
-                else -> mothY > HOME_Y
-            }
-        val gap = if (upward) mothY - distance else mothY + distance
-        return gap.coerceIn(GameCore.TOP + 100f, GameCore.BOTTOM - 100f)
     }
 
     private fun charge(
@@ -603,39 +649,40 @@ internal class BossFight(
     ) {
         charging = move
         chargeSeconds = seconds
-        emit(GameEvent.BOSS_CHARGE)
+        stepEvents += GameEvent.BOSS_CHARGE
         enter(BossState.CHARGE)
     }
 
-    private fun release(mothY: Float) {
+    private fun release(
+        mothY: Float,
+        draft: Int,
+    ) {
         val move = checkNotNull(charging)
         val beakX = x + BEAK_X * kind.scale
         val beakY = y + BEAK_Y * kind.scale
         if (move == BossMove.BLAST) {
             // Aim from the beak at where the moth is right now, so the whole path is visible.
-            val dx = GameCore.BIRD_X - beakX
-            val dy = mothY.coerceIn(GameCore.TOP + SHOT_RADIUS, GameCore.BOTTOM - SHOT_RADIUS) - beakY
-            val length = sqrt(dx * dx + dy * dy)
-            shotList += BossShot(beakX, beakY, dx / length * BLAST_SPEED, dy / length * BLAST_SPEED)
+            val velocity = blastVelocity(beakX, beakY, mothY)
+            shotList += BossShot(beakX, beakY, velocity.vx, velocity.vy)
         } else {
             volleyHeights().forEach { lane ->
                 shotList += BossShot(beakX, beakY, -VOLLEY_SPEED, (lane - beakY) / VOLLEY_FAN_SECONDS, laneY = lane)
             }
         }
-        emit(GameEvent.BOSS_FIRE)
+        stepEvents += GameEvent.BOSS_FIRE
         charging = null
         if (followUps > 0) {
             followUps--
-            if (move == BossMove.VOLLEY) volleyGap = gapAwayFrom(mothY, FOLLOW_UP_VOLLEY_SHIFT)
+            if (move == BossMove.VOLLEY) volleyGap = volleyGapFor(mothY, draft, FOLLOW_UP_VOLLEY_SHIFT)
             charge(move, if (move == BossMove.VOLLEY) VOLLEY_CHARGE else FOLLOW_UP_CHARGE)
         } else {
-            nextMove(mothY)
+            nextMove(mothY, draft)
         }
     }
 
     private fun telegraph(mothY: Float) {
         targetY = mothY.coerceIn(GameCore.TOP + radius, GameCore.BOTTOM - radius)
-        emit(GameEvent.BOSS_CRY)
+        stepEvents += GameEvent.BOSS_CRY
         enter(BossState.TELEGRAPH)
     }
 
@@ -643,6 +690,8 @@ internal class BossFight(
         state = next
         stateTime = 0f
     }
+
+    override fun toString(): String = "BossFight(kind=${kind.id}, state=$state, health=$health)"
 
     private fun overlaps(
         ax: Float,

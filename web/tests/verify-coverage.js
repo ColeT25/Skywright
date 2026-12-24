@@ -12,8 +12,6 @@ const coverage = JSON.parse(readFileSync(reportUrl, "utf8"));
 const DEFAULT_LINES = 95;
 
 const exceptions = {
-  // Kotlin/JS maps generated setters to their declaration lines.
-  "core/src/jsMain/kotlin/com/skywright/game/World.kt": { minimum: 90 },
   // c8 marks the authored literals as uncovered even when tests fly every level.
   "core/src/jsMain/kotlin/com/skywright/game/Campaign.kt": {
     reportOnly: "authored layouts",
@@ -35,11 +33,20 @@ const exceptions = {
   },
 };
 
-/** Line coverage as c8 reports it: a line is covered when a statement starting on it ran. */
-function linePercent(file) {
+// Kotlin/JS maps generated setters and the module header to these lines, so they
+// read as uncovered however well the code is tested.
+const DECLARATION_ONLY = /^\s*(?:(?:private|internal)\s+set|package\s+\S+)\s*$/;
+
+/**
+ * Line coverage as c8 reports it, without declaration-only lines: a line is
+ * covered when a statement starting on it ran.
+ */
+function linePercent(file, sourcePath) {
+  const source = readFileSync(sourcePath, "utf8").split(/\r?\n/);
   const lines = new Map();
   for (const [id, statement] of Object.entries(file.statementMap)) {
     const line = statement.start.line;
+    if (DECLARATION_ONLY.test(source[line - 1] ?? "")) continue;
     lines.set(line, Math.max(lines.get(line) ?? 0, file.s[id]));
   }
   if (lines.size === 0) return null;
@@ -61,8 +68,9 @@ for (const path of Object.keys(exceptions)) {
 for (const path of sources) {
   const name = path.split("/").pop();
   const { minimum = DEFAULT_LINES, suite, reportOnly } = exceptions[path] ?? {};
-  const file = coverage[resolve(root, path)];
-  const lines = file ? linePercent(file) : null;
+  const sourcePath = resolve(root, path);
+  const file = coverage[sourcePath];
+  const lines = file ? linePercent(file, sourcePath) : null;
   if (lines === null) {
     failures.push(`Coverage report has no lines for ${path}`);
     continue;

@@ -28,20 +28,20 @@ class WallPulseTest {
             val outside = wall.center + direction * (wall.halfHeight + bandMargin)
             val opened = wall.copy(isOpen = true)
 
-            assertEquals(WallPulseResult.InFlight, wall.resolve(before, inside))
-            assertEquals(WallPulseResult.InFlight, wall.resolve(before, outside))
-            assertEquals(WallPulseResult.InFlight, opened.resolve(before, inside))
-            assertEquals(WallPulseResult.Cut(wall.center), wall.resolve(after, inside))
-            assertEquals(WallPulseResult.Miss, wall.resolve(after, outside))
-            assertEquals(WallPulseResult.Spent, opened.resolve(after, inside))
+            assertEquals(PulseResult.InFlight, wall.resolve(before, inside))
+            assertEquals(PulseResult.InFlight, wall.resolve(before, outside))
+            assertEquals(PulseResult.InFlight, opened.resolve(before, inside))
+            assertEquals(wall.cutAt(wall.center), wall.resolve(after, inside))
+            assertEquals(PulseResult.Miss(wall.x, outside.coerceIn(GameCore.TOP, GameCore.BOTTOM)), wall.resolve(after, outside))
+            assertEquals(PulseResult.Spent, opened.resolve(after, inside))
         }
     }
 
     @Test fun arrivalAndBothEdgesOfTheWeakBandAreInclusive() {
         val wall = TargetWall(x = 140f, center = 350f, halfHeight = 30f)
 
-        assertEquals(WallPulseResult.Cut(350f), wall.resolve(140f, 320f))
-        assertEquals(WallPulseResult.Cut(350f), wall.resolve(140f, 380f))
+        assertEquals(wall.cutAt(350f), wall.resolve(140f, 320f))
+        assertEquals(wall.cutAt(350f), wall.resolve(140f, 380f))
     }
 
     @Test fun anArrivingPulseCanOnlyCutAheadOfTheMothsLeadingEdge() {
@@ -50,9 +50,9 @@ class WallPulseTest {
         val ahead = wall.copy(x = cutoff + 0.25f)
         val behind = wall.copy(x = cutoff - 0.25f)
 
-        assertEquals(WallPulseResult.Cut(350f), ahead.resolve(ahead.x, 350f))
-        assertEquals(WallPulseResult.Spent, wall.resolve(wall.x, 350f))
-        assertEquals(WallPulseResult.Spent, behind.resolve(behind.x, 350f))
+        assertEquals(ahead.cutAt(350f), ahead.resolve(ahead.x, 350f))
+        assertEquals(PulseResult.Spent, wall.resolve(wall.x, 350f))
+        assertEquals(PulseResult.Spent, behind.resolve(behind.x, 350f))
     }
 
     private data class ArrivalCase(
@@ -71,6 +71,8 @@ class WallPulseTest {
         fun resolve(
             pulseX: Float,
             pulseY: Float,
-        ): WallPulseResult = resolveWallPulse(pulseX, pulseY, x, isOpen, center, halfHeight)
+        ): PulseResult = resolveWallPulse(pulseX, pulseY, x, isOpen, center, halfHeight)
+
+        fun cutAt(doorway: Float) = PulseResult.Hit(x, doorway, GameEvent.OPEN)
     }
 }

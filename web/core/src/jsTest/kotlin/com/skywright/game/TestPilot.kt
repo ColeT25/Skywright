@@ -41,7 +41,7 @@ internal class TestPilot {
         val boss = game.world.boss
         if (wall == null && boss != null && !boss.defeated && !boss.inIntermission) return fightBoss(game, boss, frame)
         val target = game.world.targetWall()
-        if (target != null && readyToFire(game) && !target.pulsePending && shotLandsOn(game, target)) {
+        if (target != null && readyToFire(game) && shotLandsOn(game, target)) {
             game.beginPress()
             return 1
         }
@@ -111,7 +111,7 @@ internal class TestPilot {
     }
 
     /** True when a shot pressed now can be released and fired at the end of the hold. */
-    private fun readyToFire(game: GameCore): Boolean = game.world.pulses.isEmpty() && game.world.moth.shotCooldown <= HOLD_TIME
+    private fun readyToFire(game: GameCore): Boolean = game.world.pulse == null && game.world.moth.shotCooldown <= HOLD_TIME
 
     /** Where the moth will be when a hold pressed now is released, using the game's own physics. */
     private fun releaseY(game: GameCore): Float {
@@ -186,7 +186,7 @@ internal class TestPilot {
         val down = (lane + margin).coerceAtMost(GameCore.BOTTOM - 40f)
         val upClear = lane - up >= clearance + 15f
         val downClear = down - lane >= clearance + 15f
-        val push = game.world.activeGust()?.direction ?: 0
+        val push = gustAtMoth(game)?.direction ?: 0
         return when {
             !upClear -> down
             !downClear -> up
@@ -199,6 +199,10 @@ internal class TestPilot {
             else -> down
         }
     }
+
+    /** The first draft whose span contains the moth, edges included. */
+    private fun gustAtMoth(game: GameCore): WindGust? =
+        game.world.gusts.firstOrNull { GameCore.BIRD_X >= it.x && GameCore.BIRD_X <= it.x + it.width }
 
     /** Dodges dives and blasts, flies to volley openings, and otherwise lines up a burst. */
     private fun fightBoss(

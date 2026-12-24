@@ -40,22 +40,38 @@ sealed interface GameMode {
     data object BossRush : Standard
 
     /**
-     * A fixed layout for teaching: the given [walls] at a steady [speed], with
-     * no spawning, drafts, bosses, sunrise or win. It ends only in a crash.
+     * A fixed layout for teaching. It lays out [walls] in order of increasing x
+     * and scrolls at a steady [speed]. The flight stays at dusk and ends in a crash.
      */
     data class Practice(
         val walls: List<PracticeWall>,
         val speed: Float = 110f,
-    ) : GameMode
+    ) : GameMode {
+        init {
+            require(speed.isFinite()) { "Practice speed must be finite." }
+        }
+    }
 }
 
-/** One wall of a [GameMode.Practice] layout, closed unless [opened]. Its band is centered on [center]. */
+/**
+ * One wall of a [GameMode.Practice] layout, closed unless [opened]. The opening
+ * is centered on [center] and must fit inside the sky.
+ */
 data class PracticeWall(
     val x: Float,
     val center: Float,
     val openingHeight: Float,
     val opened: Boolean = false,
-)
+) {
+    init {
+        require(x.isFinite()) { "Practice wall x must be finite." }
+        val top = center - openingHeight / 2f
+        val bottom = center + openingHeight / 2f
+        require(GameCore.TOP <= top && top < bottom && bottom <= GameCore.BOTTOM) {
+            "A practice wall opening must have positive height and fit inside the sky."
+        }
+    }
+}
 
 /** The bird an Endless flight opens with. Only an [EnrageableBoss] can open already enraged. */
 sealed interface OpeningBoss {

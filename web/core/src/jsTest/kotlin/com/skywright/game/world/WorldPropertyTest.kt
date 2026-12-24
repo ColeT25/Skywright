@@ -4,15 +4,16 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossState
 import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
-import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
 import com.skywright.game.OpeningBoss
-import com.skywright.game.Spark
 import com.skywright.game.WallPlacement
+import com.skywright.game.WindGust
 import com.skywright.game.World
 import com.skywright.game.WorldLayout
+import com.skywright.game.assertInvariants
 import com.skywright.game.checkProperty
+import com.skywright.game.fadedTo
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,10 +33,7 @@ class WorldPropertyTest {
             assertEquals(0f, world.distanceTravelled)
             assertFalse(world.moth.gliding)
             assertEquals(0f, world.moth.shotCooldown)
-            assertEquals(world.moth.y, world.guideY)
-            assertEquals(0f, world.guideLife)
-            assertTrue(world.pulses.isEmpty())
-            assertTrue(world.sparks.isEmpty())
+            assertNull(world.pulse)
 
             val opener = layout.boss
             if (opener == null) {
@@ -51,20 +49,18 @@ class WorldPropertyTest {
         }
     }
 
-    @Test fun generatedLayoutsKeepDraftsLinkedToTheirOwnWalls() {
+    @Test fun generatedLayoutsPlaceEachWallAndItsDraft() {
         checkProperty(seed = 41, cases = 200, generate = ::randomLayout) { layout ->
             val world = World(layout)
-            val wallIds = world.walls.map { it.id }
             assertEquals(layout.walls.size, world.walls.size)
-            assertEquals(wallIds.size, wallIds.distinct().size)
 
             val expectedGusts =
                 layout.walls.zip(world.walls).mapNotNull { (placement, wall) ->
                     assertEquals(placement.x, wall.x)
                     assertEquals(if (placement.opened) placement.center else null, wall.gapCenter)
-                    placement.gust?.let { Triple(wall.id, it.x, it.direction) }
+                    placement.gust?.let { it.x to it.direction }
                 }
-            assertEquals(expectedGusts, world.gusts.map { Triple(it.nextWallId, it.x, it.direction) })
+            assertEquals(expectedGusts, world.gusts.map { it.x to it.direction })
         }
     }
 
@@ -72,65 +68,49 @@ class WorldPropertyTest {
         checkProperty(seed = 92, cases = 200, generate = ::randomPulseScenario) { scenario ->
             val world = World(scenario.layout)
             val target = world.walls.single()
-            world.addPulse(target, x = GameCore.BIRD_X + 14f, y = target.baseCenter)
-            assertPulseInvariant(world, "after firing")
+            world.begin()
+            assertTrue(world.fire())
+            world.assertInvariants("after firing")
 
             for ((index, action) in scenario.actions.withIndex()) {
                 when (action) {
-                    PulseAction.MOVE_WALL_OFFSCREEN -> target.x = -100f
-                    PulseAction.CLEAN_UP -> world.removeSpentObstacles(offscreenX = -40f)
-                    PulseAction.REMOVE_PULSE -> world.removePulse(world.pulses.single())
+                    PulseAction.MOVE_WALL_OFFSCREEN -> world.scrollSky(target.x + 100f, dt = 0f)
+                    PulseAction.CLEAN_UP -> world.removeSpentObstacles()
+                    PulseAction.END_PULSE -> world.endPulse()
                     PulseAction.CLEAR_SKY -> world.clearSky()
                 }
-                assertPulseInvariant(world, "after action ${index + 1} ($action)")
+                world.assertInvariants("after action ${index + 1} ($action)")
             }
 
-            assertTrue(world.pulses.isEmpty())
+            assertNull(world.pulse)
             assertTrue(world.walls.isEmpty())
-            assertFalse(target.pulsePending)
+            assertFalse(world.isPulseTarget(target))
         }
     }
 
-    @Test fun sparkCleanupRetainsOnlySparksWithRemainingLifeInOrder() {
+    @Test fun cleanupRemovesOnlyWallsAndDraftsCompletelyPastTheLine() {
         checkProperty(
-            seed = 103,
+            seed = 97,
             cases = 100,
-            generate = { random -> listOf(0, random.nextInt(1, 101), random.nextInt(-100, 0), random.nextInt(1, 101)).shuffled(random) },
-        ) { lifetimes ->
-            val world = World()
-            val sparks =
-                lifetimes.mapIndexed { index, lifetime -> Spark(index.toFloat(), 350f, 0f, 0f, lifetime / 100f, warm = index % 2 == 0) }
-            sparks.forEach(world::addSpark)
+            generate = { it.nextInt(8, 161).toFloat() },
+        ) { gustWidth ->
+            val wallAtLine = World.OFFSCREEN_X - GameCore.WALL_WIDTH
+            val world =
+                World(
+                    WorldLayout(walls = listOf(wallAtLine - 0.5f, wallAtLine, wallAtLine + 0.5f).map { WallPlacement(it, 350f) }),
+                )
+            val gustAtLine = World.OFFSCREEN_X - gustWidth
+            val pastLine = WindGust(gustAtLine - 0.5f, gustWidth, 1)
+            val atLine = WindGust(gustAtLine, gustWidth, -1)
+            val faded = WindGust(GameCore.WIDTH, gustWidth, 1).fadedTo(0f)
+            val fading = WindGust(GameCore.WIDTH, gustWidth, -1).fadedTo(0.01f)
+            listOf(pastLine, atLine, faded, fading).forEach(world::addGust)
 
-            assertEquals(sparks, world.sparks)
-            world.removeExpiredSparks()
-            assertEquals(sparks.filter { it.life > 0f }, world.sparks)
+            world.removeSpentObstacles()
+
+            assertEquals(listOf(wallAtLine, wallAtLine + 0.5f), world.walls.map { it.x })
+            assertEquals(listOf(atLine, fading), world.gusts)
         }
-    }
-
-    @Test fun drainingKeepsEveryEventInOrderIncludingRepeatedEvents() {
-        checkProperty(
-            seed = 109,
-            cases = 100,
-            generate = { random ->
-                val repeated = GameEvent.entries.random(random)
-                listOf(repeated, repeated) + List(random.nextInt(0, 13)) { GameEvent.entries.random(random) }
-            },
-        ) { events ->
-            val world = World()
-            events.forEach(world::recordEvent)
-            assertEquals(events, world.takeEvents())
-            assertTrue(world.takeEvents().isEmpty())
-        }
-    }
-
-    private fun assertPulseInvariant(
-        world: World,
-        step: String,
-    ) {
-        assertTrue(world.pulses.size <= 1, step)
-        val pendingWalls = world.walls.filter { it.pulsePending }.map { it.id }
-        assertEquals(world.pulses.map { it.targetId }, pendingWalls, step)
     }
 
     private fun randomLayout(random: Random): WorldLayout =
@@ -170,7 +150,7 @@ class WorldPropertyTest {
                 if (random.nextBoolean()) add(PulseAction.CLEAN_UP)
                 add(PulseAction.MOVE_WALL_OFFSCREEN)
                 repeat(random.nextInt(1, 5)) { add(PulseAction.CLEAN_UP) }
-                add(if (random.nextBoolean()) PulseAction.REMOVE_PULSE else PulseAction.CLEAR_SKY)
+                add(if (random.nextBoolean()) PulseAction.END_PULSE else PulseAction.CLEAR_SKY)
                 add(PulseAction.CLEAN_UP)
             }
         return PulseScenario(WorldLayout(walls = listOf(target)), actions)
@@ -181,5 +161,5 @@ class WorldPropertyTest {
         val actions: List<PulseAction>,
     )
 
-    private enum class PulseAction { MOVE_WALL_OFFSCREEN, CLEAN_UP, REMOVE_PULSE, CLEAR_SKY }
+    private enum class PulseAction { MOVE_WALL_OFFSCREEN, CLEAN_UP, END_PULSE, CLEAR_SKY }
 }

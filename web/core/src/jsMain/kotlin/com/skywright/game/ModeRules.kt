@@ -314,7 +314,11 @@ internal class PracticeRules(
 ) : ModeRules() {
     override val opening =
         ModeOpening.Layout(
-            WorldLayout(practice.walls.map { WallPlacement(it.x, it.center, openingHeight = it.openingHeight, opened = it.opened) }),
+            WorldLayout(
+                practice.walls
+                    .sortedBy { it.x }
+                    .map { WallPlacement(it.x, it.center, openingHeight = it.openingHeight, opened = it.opened) },
+            ),
         )
 
     // Practice stays at dusk: it has no sunrise and nothing to clear.
