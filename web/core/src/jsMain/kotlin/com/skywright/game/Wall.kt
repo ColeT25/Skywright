@@ -98,7 +98,8 @@ internal class Wall(
 
     /** Scores this wall if the moth has just cleared its back edge. Returns whether it did. */
     fun scoreIfCleared(): Boolean {
-        if (scored || x + GameCore.WALL_WIDTH >= GameCore.BIRD_X - GameCore.BIRD_RADIUS) return false
+        val cleared = x + GameCore.WALL_WIDTH < GameCore.BIRD_X - GameCore.BIRD_RADIUS
+        if (scored || !cleared) return false
         scored = true
         return true
     }

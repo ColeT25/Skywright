@@ -10,6 +10,20 @@ import kotlin.test.assertNotEquals
  * only the engine should make, so this is what shows that no client can reach them.
  */
 class GameCoreInputPropertyTest {
+    @Test fun invalidTimeStepsLeaveTheFlightAndEventsAlone() {
+        val game = GameCore()
+        game.start()
+        val started = game.frame()
+
+        for (dt in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -STEP)) {
+            game.update(dt)
+            assertEquals(started, game.frame(), "Frame after update($dt)")
+        }
+        assertEquals(listOf(GameEvent.FLAP), game.takeEvents())
+        game.update(STEP)
+        assertEquals(STEP, game.frame().flightTime)
+    }
+
     @Test fun noSequenceOfPublicCallsBreaksAFlight() {
         val phasesSeen = mutableSetOf<GamePhase>()
 

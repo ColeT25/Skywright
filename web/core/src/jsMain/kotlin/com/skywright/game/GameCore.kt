@@ -237,8 +237,9 @@ class GameCore internal constructor(
         record(GameEvent.FIRE)
     }
 
+    /** Advances a playing flight by one finite, positive step in seconds. Other steps are ignored. */
     fun update(dt: Float) {
-        if (world.phase != GamePhase.PLAYING || dt <= 0f) return
+        if (world.phase != GamePhase.PLAYING || !dt.isFinite() || dt <= 0f) return
         rules = rules.beforeStep(world.boss != null, dt)
         world.advanceClocks(dt)
         val scroll = wallSpeed() * dt
