@@ -1,5 +1,6 @@
 package com.skywright.game
 
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,6 +39,76 @@ class FlightFrameTest {
         assertEquals(listOf(GameEvent.FLAP, GameEvent.FIRE, GameEvent.OPEN), game.takeEvents())
     }
 
+    @Test fun firingShowsTheShotGuideAtTheMothsHeightUntilItFades() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(340f, 350f, 164f))))
+        val step = 1f / 60f
+        assertNull(game.frame().shotGuide)
+
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        val firedFrom = game.frame().moth.y
+        assertEquals(ShotGuide(firedFrom, SkyEffects.GUIDE_SECONDS), game.frame().shotGuide)
+
+        game.update(step)
+        val fading = assertNotNull(game.frame().shotGuide)
+        assertEquals(firedFrom, fading.y, "The guide stays where the shot left")
+        assertEquals(SkyEffects.GUIDE_SECONDS - step, fading.life, 0.0001f)
+
+        game.update(SkyEffects.GUIDE_SECONDS)
+        assertNull(game.frame().shotGuide)
+    }
+
+    @Test fun aCutThrowsCoolSparksFromTheDoorway() {
+        // The band's center is away from the shot's height, and the doorway opens at the center.
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(160f, 400f, 164f))))
+        val step = 0.1f
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        assertTrue(game.frame().sparks.isEmpty())
+
+        game.update(step)
+
+        val frame = game.frame()
+        assertEquals(SkyEffects.BURST_SPARKS, frame.sparks.size)
+        assertTrue(frame.sparks.none { it.warm })
+        assertTrue(frame.sparks.all { it.flewFrom(frame.walls.single().x, 400f, step) })
+    }
+
+    @Test fun aMissFlashesTheWallAndThrowsWarmSparksFromTheShotsHeight() {
+        val game = GameCore(GameMode.Practice(listOf(PracticeWall(160f, 550f, 164f))))
+        val step = 0.1f
+        game.beginPress()
+        game.endPress(GameCore.HOLD_SECONDS)
+        assertEquals(
+            0f,
+            game
+                .frame()
+                .walls
+                .single()
+                .missAge,
+        )
+
+        game.update(step)
+
+        val frame = game.frame()
+        assertTrue(GameEvent.MISS in game.takeEvents())
+        assertEquals(0.42f, frame.walls.single().missAge)
+        assertEquals(SkyEffects.BURST_SPARKS, frame.sparks.size)
+        assertTrue(frame.sparks.all { it.warm })
+        assertTrue(frame.sparks.all { it.flewFrom(frame.walls.single().x, 350f, step) })
+
+        game.update(step)
+        assertEquals(
+            0.42f - step,
+            game
+                .frame()
+                .walls
+                .single()
+                .missAge,
+            0.0001f,
+        )
+    }
+
     @Test fun aimIdentifiesABossOnceItIsInRange() {
         val game = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(CalmBoss.GREY_OWL)))
         game.start()
@@ -52,4 +123,11 @@ class FlightFrameTest {
         assertEquals(boss.x - boss.radius, target.x)
         assertTrue(frame.aim.canFire)
     }
+
+    /** Sparks move on the tick they appear, so one is within a tick's flight of where it started. */
+    private fun SparkView.flewFrom(
+        startX: Float,
+        startY: Float,
+        seconds: Float,
+    ): Boolean = hypot(x - startX, y - startY) <= 160.1f * seconds
 }

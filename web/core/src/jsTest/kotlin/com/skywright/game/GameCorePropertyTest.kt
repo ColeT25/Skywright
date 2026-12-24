@@ -26,23 +26,45 @@ class GameCorePropertyTest {
 
             game.pause()
             game.takeEvents()
-            val paused = game.world.flightSnapshot()
+            val paused = game.flightSnapshot()
+            val pausedFrame = game.frame()
 
             repeat(input.pausedFrames) {
                 game.update(step)
                 assertEquals(GamePhase.PAUSED, game.world.phase)
-                assertEquals(paused, game.world.flightSnapshot())
+                assertEquals(paused, game.flightSnapshot())
+                assertEquals(pausedFrame, game.frame())
             }
             assertEquals(emptyList(), game.takeEvents())
 
             game.resume()
             game.update(step)
 
-            val resumed = game.world.flightSnapshot()
+            val resumed = game.flightSnapshot()
             assertEquals(GamePhase.PLAYING, game.world.phase)
             assertEquals(paused.flightTime + step, resumed.flightTime, absoluteTolerance = 0.000001f)
             assertTrue(resumed.pulseX > paused.pulseX, "The pulse moves again")
             assertTrue(resumed.shotCooldown < paused.shotCooldown, "The shot cooldown ticks again")
+        }
+    }
+
+    @Test fun takingEventsDrainsThemInOrderAndReadingAFrameDoesNot() {
+        checkProperty(
+            seed = 109,
+            cases = 100,
+            generate = { random -> random.nextInt(0, 7) to random.nextInt(0, 7) },
+        ) { (flapsBefore, flapsAfter) ->
+            val game = GameCore(GameMode.Practice(listOf(PracticeWall(300f, 350f, 164f))))
+            game.start()
+            repeat(flapsBefore) { game.flap() }
+            game.beginPress()
+            game.endPress(GameCore.HOLD_SECONDS)
+            repeat(flapsAfter) { game.flap() }
+            game.frame()
+
+            val flaps = List(1 + flapsBefore + 1) { GameEvent.FLAP }
+            assertEquals(flaps + GameEvent.FIRE + List(flapsAfter) { GameEvent.FLAP }, game.takeEvents())
+            assertEquals(emptyList(), game.takeEvents())
         }
     }
 
@@ -60,18 +82,18 @@ class GameCorePropertyTest {
         val shotCooldown: Float,
         val wallX: Float,
         val pulseX: Float,
-        val guideLife: Float,
+        val guideLife: Float?,
     )
 
-    private fun World.flightSnapshot() =
+    private fun GameCore.flightSnapshot() =
         FlightSnapshot(
             flightTime = flightTime,
-            distanceTravelled = distanceTravelled,
-            mothY = moth.y,
-            mothVelocity = moth.vy,
-            shotCooldown = moth.shotCooldown,
-            wallX = walls.single().x,
-            pulseX = pulses.single().x,
-            guideLife = guideLife,
+            distanceTravelled = world.distanceTravelled,
+            mothY = world.moth.y,
+            mothVelocity = world.moth.vy,
+            shotCooldown = world.moth.shotCooldown,
+            wallX = world.walls.single().x,
+            pulseX = checkNotNull(world.pulse).x,
+            guideLife = effects.guide?.life,
         )
 }

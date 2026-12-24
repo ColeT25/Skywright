@@ -1,5 +1,6 @@
 package com.skywright.game.world
 
+import com.skywright.game.AimTargetKind
 import com.skywright.game.BossFight
 import com.skywright.game.BossKind
 import com.skywright.game.BossState
@@ -9,10 +10,12 @@ import com.skywright.game.GamePhase
 import com.skywright.game.OpeningBoss
 import com.skywright.game.WallMovement
 import com.skywright.game.WallPlacement
-import com.skywright.game.WindGust
 import com.skywright.game.World
 import com.skywright.game.WorldLayout
 import com.skywright.game.checkProperty
+import com.skywright.game.flyTo
+import com.skywright.game.placeAt
+import com.skywright.game.recharge
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,9 +47,8 @@ class WorldQueriesPropertyTest {
             atFarEdge.cut(candidate.center)
             assertNull(world.targetWall())
 
-            val nearEdge = world.walls.first()
-            nearEdge.x += 1f
-            assertSame(nearEdge, world.targetWall())
+            val justAhead = World(WorldLayout(walls = listOf(placements.first().copy(x = placements.first().x + 1f))))
+            assertSame(justAhead.walls.single(), justAhead.targetWall())
         }
     }
 
@@ -55,15 +57,15 @@ class WorldQueriesPropertyTest {
             val world = World(WorldLayout(boss = OpeningBoss.Calm(kind)))
             val boss = assertNotNull(world.boss)
 
-            assertNull(world.bossTarget(), "The boss starts out of range")
+            assertNull(world.aimTarget(), "The boss starts out of range")
             boss.advanceTo(BossState.HOVER)
-            assertSame(boss, world.bossTarget())
+            assertEquals(AimTargetKind.BOSS, world.aimTarget()?.kind)
             world.addWall(WallPlacement(230f, 350f))
-            assertNull(world.bossTarget(), "The visible closed wall has priority")
+            assertEquals(AimTargetKind.WALL, world.aimTarget()?.kind, "The visible closed wall has priority")
             world.walls.single().cut(350f)
-            assertSame(boss, world.bossTarget(), "Opening the wall exposes the boss")
+            assertEquals(AimTargetKind.BOSS, world.aimTarget()?.kind, "Opening the wall exposes the boss")
             boss.advanceTo(BossState.SWOOP)
-            assertNull(world.bossTarget(), "Diving makes the boss untargetable")
+            assertNull(world.aimTarget(), "Diving makes the boss untargetable")
         }
     }
 
@@ -71,31 +73,36 @@ class WorldQueriesPropertyTest {
         checkProperty(
             seed = 37,
             cases = 100,
-            generate = { random -> FiringScenario(randomTargetWall(random), random.nextInt(1, 100) / 100f, random.nextBoolean()) },
-        ) { (placement, cooldown, targetsBoss) ->
+            generate = { random -> FiringScenario(randomTargetWall(random), random.nextInt(0, 89) / 100f, random.nextBoolean()) },
+        ) { (placement, rechargedFor, targetsBoss) ->
             val opener = if (targetsBoss) OpeningBoss.Calm(CalmBoss.GREY_OWL) else null
-            val world = World(WorldLayout(walls = listOf(placement.copy(opened = targetsBoss)), boss = opener))
-            world.boss?.advanceTo(BossState.HOVER)
+
+            fun newWorld() =
+                World(WorldLayout(walls = listOf(placement.copy(opened = targetsBoss)), boss = opener)).apply {
+                    boss?.advanceTo(BossState.HOVER)
+                }
 
             for (phase in GamePhase.entries) {
-                world.phase = phase
+                val world = newWorld().apply { flyTo(phase) }
                 assertEquals(phase == GamePhase.PLAYING, world.canFire(), "phase $phase")
             }
-            world.phase = GamePhase.PLAYING
-            world.moth.shotCooldown = cooldown
+            val world = newWorld().apply { begin() }
+            world.moth.startRecharge()
+            world.moth.advance(rechargedFor)
             assertFalse(world.canFire(), "recharging")
-            world.moth.shotCooldown = 0f
+            world.recharge()
             assertTrue(world.canFire())
 
             val wall = world.walls.single()
-            world.addPulse(if (targetsBoss) null else wall, x = GameCore.BIRD_X + 14f, y = world.moth.y)
+            assertTrue(world.fire())
+            assertSame(if (targetsBoss) world.boss else wall, world.pulse?.target)
+            world.recharge()
             assertFalse(world.canFire(), "pulse in flight")
-            world.removePulse(world.pulses.single())
+            world.endPulse()
             assertTrue(world.canFire())
 
-            wall.cut(placement.center)
-            world.boss = null
-            assertFalse(world.canFire(), "no target")
+            val openSky = World(WorldLayout(walls = listOf(placement.copy(opened = true)))).apply { begin() }
+            assertFalse(openSky.canFire(), "no target")
         }
     }
 
@@ -143,23 +150,6 @@ class WorldQueriesPropertyTest {
         }
     }
 
-    @Test fun activeGustChoosesTheFirstSpanContainingTheMothIncludingItsEdges() {
-        checkProperty(seed = 78, cases = 100, generate = { it.nextInt(10, 141).toFloat() }) { width ->
-            val birdX = GameCore.BIRD_X
-            val world = World()
-            val outside = WindGust(birdX - width - 1f, width, -1, 0)
-            val atRightEdge = WindGust(birdX - width, width, 1, 1)
-            val atLeftEdge = WindGust(birdX, width, -1, 2)
-            listOf(outside, atRightEdge, atLeftEdge).forEach(world::addGust)
-
-            assertSame(atRightEdge, world.activeGust())
-            atRightEdge.x -= 1f
-            assertSame(atLeftEdge, world.activeGust())
-            atLeftEdge.x += 1f
-            assertNull(world.activeGust())
-        }
-    }
-
     private fun randomTargetWall(random: Random): WallPlacement =
         WallPlacement(
             x = random.nextInt(120, 350).toFloat(),
@@ -168,7 +158,7 @@ class WorldQueriesPropertyTest {
         )
 
     private fun World.alignedAt(y: Float): Boolean {
-        moth.y = y
+        moth.placeAt(y)
         return aimTarget()?.aligned == true
     }
 
@@ -182,7 +172,7 @@ class WorldQueriesPropertyTest {
 
     private data class FiringScenario(
         val wall: WallPlacement,
-        val cooldown: Float,
+        val rechargedFor: Float,
         val targetsBoss: Boolean,
     )
 }

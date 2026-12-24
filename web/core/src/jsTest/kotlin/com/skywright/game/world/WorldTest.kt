@@ -1,36 +1,34 @@
 package com.skywright.game.world
 
+import com.skywright.game.CalmBoss
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
-import com.skywright.game.GameEvent
 import com.skywright.game.GamePhase
 import com.skywright.game.GustPlacement
-import com.skywright.game.Wall
+import com.skywright.game.OpeningBoss
 import com.skywright.game.WallPlacement
 import com.skywright.game.World
 import com.skywright.game.WorldLayout
+import com.skywright.game.recharge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class WorldTest {
-    @Test fun openingAndLaterWallsGetDistinctIdsAndTheirOwnDrafts() {
+    @Test fun openingAndLaterWallsBringTheirDrafts() {
         val openingWall = WallPlacement(260f, 320f, opened = true, gust = GustPlacement(25f, -1))
         val world = World(WorldLayout(walls = listOf(openingWall)))
 
         world.addWall(WallPlacement(750f, 370f, gust = GustPlacement(520f, 1)))
 
         val (first, second) = world.walls
-        val (updraft, downdraft) = world.gusts
         assertEquals(320f, first.gapCenter)
         assertNull(second.gapCenter)
-        assertNotEquals(first.id, second.id)
-        assertEquals(first.id, updraft.nextWallId)
-        assertEquals(second.id, downdraft.nextWallId)
         assertEquals(listOf(25f, 520f), world.gusts.map { it.x })
         assertEquals(listOf(-1, 1), world.gusts.map { it.direction })
     }
@@ -57,96 +55,103 @@ class WorldTest {
         assertNull(world.targetWall())
     }
 
-    @Test fun aWallPulseOccupiesItsTargetUntilThePulseIsRemoved() {
+    @Test fun aBurstOccupiesItsTargetUntilItEnds() {
         val world = World(WorldLayout(walls = listOf(WallPlacement(260f, 350f))))
-        world.phase = GamePhase.PLAYING
+        world.begin()
         val wall = world.walls.single()
         assertTrue(world.canFire())
 
-        world.addPulse(wall, x = 120f, y = 350f)
-        val pulse = world.pulses.single()
-        assertEquals(wall.id, pulse.targetId)
-        assertTrue(wall.pulsePending)
+        assertTrue(world.fire())
+        val pulse = assertNotNull(world.pulse)
+        assertSame(wall, pulse.target)
+        assertEquals(world.moth.y, pulse.y)
+        assertEquals(GameCore.SHOT_COOLDOWN, world.moth.shotCooldown)
+        assertTrue(world.isPulseTarget(wall))
+
+        world.recharge()
         assertFalse(world.canFire())
-        assertFailsWith<IllegalStateException> { world.addPulse(wall, x = 120f, y = 350f) }
+        assertFalse(world.fire(), "Only one burst flies at a time")
+        assertSame(pulse, world.pulse)
 
-        world.removePulse(pulse)
+        world.endPulse()
 
-        assertTrue(world.pulses.isEmpty())
-        assertFalse(wall.pulsePending)
+        assertNull(world.pulse)
+        assertFalse(world.isPulseTarget(wall))
         assertTrue(world.canFire())
     }
 
     @Test fun offscreenCleanupKeepsTheTargetOfAnInFlightPulse() {
         val placements = listOf(WallPlacement(100f, 350f), WallPlacement(260f, 350f))
         val world = World(WorldLayout(walls = placements))
+        world.begin()
         val (other, target) = world.walls
-        world.addPulse(target, x = 120f, y = 350f)
-        other.x = -200f
-        target.x = -100f
+        assertTrue(world.fire())
+        // Far enough that both walls are wholly past the cleanup line.
+        world.scrollSky(400f, dt = 0f)
+        assertTrue(other.x + GameCore.WALL_WIDTH < World.OFFSCREEN_X && target.x + GameCore.WALL_WIDTH < World.OFFSCREEN_X)
 
-        world.removeSpentObstacles(offscreenX = -40f)
+        world.removeSpentObstacles()
 
         assertEquals(listOf(target), world.walls)
-        world.removePulse(world.pulses.single())
-        world.removeSpentObstacles(offscreenX = -40f)
+        world.endPulse()
+        world.removeSpentObstacles()
         assertTrue(world.walls.isEmpty())
     }
 
-    @Test fun aWallFromAnotherWorldCannotReceiveTheShotEvenWhenItsIdMatches() {
-        val layout = WorldLayout(walls = listOf(WallPlacement(260f, 350f)))
-        val world = World(layout)
-        val foreignWall = World(layout).walls.single()
-
-        assertEquals(world.walls.single().id, foreignWall.id)
-        assertFailsWith<IllegalStateException> { world.addPulse(foreignWall, x = 120f, y = 350f) }
-        assertTrue(world.pulses.isEmpty())
-        assertFalse(foreignWall.pulsePending)
-    }
-
     @Test fun clearingTheSkyRemovesDraftsAndReleasesThePulseTarget() {
-        val opening = WallPlacement(600f, 350f, gust = GustPlacement(90f, 1))
+        val opening = WallPlacement(300f, 350f, gust = GustPlacement(90f, 1))
         val world = World(WorldLayout(walls = listOf(opening)))
+        world.begin()
         val target = world.walls.single()
-        world.addPulse(target, x = 120f, y = 350f)
+        assertTrue(world.fire())
 
         world.clearSky()
 
         assertTrue(world.walls.isEmpty())
         assertTrue(world.gusts.isEmpty())
-        assertTrue(world.pulses.isEmpty())
-        assertFalse(target.pulsePending)
+        assertNull(world.pulse)
+        assertFalse(world.isPulseTarget(target))
     }
 
-    @Test fun replacingWallsCancelsThePulseEvenIfTheReplacementReusesTheId() {
-        val world = World(WorldLayout(walls = listOf(WallPlacement(260f, 350f))))
-        val target = world.walls.single()
-        val replacement = Wall(target.id, 320f)
-        world.addPulse(target, x = 120f, y = 350f)
+    @Test fun aSecondBirdCannotReplaceTheOneFlying() {
+        val world = World(WorldLayout(boss = OpeningBoss.Calm(CalmBoss.GREY_OWL)))
+        val flying = world.boss
 
-        world.replaceWalls(replacement)
+        assertFailsWith<IllegalStateException> { world.spawnBoss(EnrageableBoss.KESTREL) }
 
-        assertSame(replacement, world.walls.single())
-        assertTrue(world.pulses.isEmpty())
-        assertFalse(target.pulsePending)
-        assertFalse(replacement.pulsePending)
+        assertSame(flying, world.boss)
     }
 
-    @Test fun winningCancelsTheHoldAndDrainingEventsPreservesTheirOrder() {
+    @Test fun wallsMustArriveInFlightOrder() {
+        val world = World(WorldLayout(walls = listOf(WallPlacement(300f, 350f))))
+
+        assertFailsWith<IllegalStateException> { world.addWall(WallPlacement(299f, 350f)) }
+        assertEquals(listOf(300f), world.walls.map { it.x })
+
+        world.addWall(WallPlacement(300f, 350f))
+        assertEquals(listOf(300f, 300f), world.walls.map { it.x }, "Walls side by side are still in order")
+    }
+
+    @Test fun winningOrCrashingEndsTheRunAndCancelsTheHold() {
+        assertRunEnds(GamePhase.WON, World::win)
+        assertRunEnds(GamePhase.OVER, World::crash)
+    }
+
+    private fun assertRunEnds(
+        expected: GamePhase,
+        end: World.() -> Unit,
+    ) {
         val world = World()
-        world.phase = GamePhase.PLAYING
-        world.moth.pressed = true
-        world.moth.pressTime = 0.2f
-        world.moth.gliding = true
-        world.recordEvent(GameEvent.FLAP)
+        world.begin()
+        world.beginHold()
+        world.moth.advance(GameCore.HOLD_SECONDS)
+        assertTrue(world.moth.gliding)
 
-        world.win()
+        world.end()
 
-        assertEquals(GamePhase.WON, world.phase)
+        assertEquals(expected, world.phase)
         assertFalse(world.moth.pressed)
         assertFalse(world.moth.gliding)
         assertEquals(0f, world.moth.pressTime)
-        assertEquals(listOf(GameEvent.FLAP, GameEvent.WIN), world.takeEvents())
-        assertTrue(world.takeEvents().isEmpty())
     }
 }

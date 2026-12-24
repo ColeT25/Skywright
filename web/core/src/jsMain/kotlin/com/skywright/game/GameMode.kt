@@ -40,13 +40,19 @@ sealed interface GameMode {
     data object BossRush : Standard
 
     /**
-     * A fixed layout for teaching: the given [walls] at a steady [speed], with
-     * no spawning, drafts, bosses, sunrise or win. It ends only in a crash.
+     * A fixed layout for teaching: the given [walls] in flight order at a steady
+     * [speed], with no spawning, drafts, bosses, sunrise or win. It ends only in a crash.
      */
     data class Practice(
         val walls: List<PracticeWall>,
         val speed: Float = 110f,
-    ) : GameMode
+    ) : GameMode {
+        init {
+            require(walls.zipWithNext().all { (nearer, farther) -> nearer.x <= farther.x }) {
+                "Practice walls must be listed in flight order, nearest first."
+            }
+        }
+    }
 }
 
 /** One wall of a [GameMode.Practice] layout, closed unless [opened]. Its band is centered on [center]. */

@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 
 class WallTest {
     @Test fun aDriftingBandCanBeSampledAtAFuturePhase() {
-        val wall = Wall(0, 300f, baseCenter = 350f, movement = WallMovement.DriftUntilCut(40f))
+        val wall = Wall(300f, baseCenter = 350f, movement = WallMovement.DriftUntilCut(40f))
         val quarterCycle = PI.toFloat() / (2f * GameCore.DRIFT_RATE)
 
         assertEquals(350f, wall.weakCenter)
@@ -30,8 +30,8 @@ class WallTest {
                 )
             },
         ) { (center, amplitude, phase, step) ->
-            val fixed = Wall(0, 300f, baseCenter = center, movement = WallMovement.DriftUntilCut(amplitude), driftPhase = phase)
-            val moving = Wall(1, 300f, baseCenter = center, movement = WallMovement.DriftThroughCut(amplitude), driftPhase = phase)
+            val fixed = Wall(300f, baseCenter = center, movement = WallMovement.DriftUntilCut(amplitude), driftPhase = phase)
+            val moving = Wall(300f, baseCenter = center, movement = WallMovement.DriftThroughCut(amplitude), driftPhase = phase)
             val cutCenter = fixed.weakCenterIn(step)
             val cutPhase = phase + GameCore.DRIFT_RATE * step
 

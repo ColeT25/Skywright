@@ -17,8 +17,8 @@ class WindGustTest {
                 )
             },
         ) { (x, width, strength) ->
-            val down = WindGust(x, width, 1, 0, strength)
-            val up = WindGust(x, width, -1, 1, strength)
+            val down = WindGust(x, width, 1).fadedTo(strength)
+            val up = WindGust(x, width, -1).fadedTo(strength)
             assertEquals(0f, down.pushAt(x - 1f))
             assertEquals(0f, down.pushAt(x + width + 1f))
             assertEquals(0f, down.pushAt(x))
@@ -37,7 +37,7 @@ class WindGustTest {
 
     @Test fun aDraftUsesSmoothRampsOnWideAndNarrowSpans() {
         for ((width, rampWidth) in listOf(112f to 20f, 16f to 8f)) {
-            val draft = WindGust(0f, width, 1, 0)
+            val draft = WindGust(0f, width, 1)
             assertEquals(0.15625f, draft.pushAt(rampWidth / 4f))
             assertEquals(0.5f, draft.pushAt(rampWidth / 2f))
             assertEquals(0.84375f, draft.pushAt(rampWidth * 3f / 4f))
@@ -46,10 +46,10 @@ class WindGustTest {
     }
 
     @Test fun overlappingDraftsCancelBeforeTheNetPushIsClamped() {
-        val up = WindGust(0f, 112f, -1, 0)
-        val down = WindGust(0f, 112f, 1, 1)
-        val weakerUp = WindGust(0f, 112f, -1, 2, strength = 0.75f)
-        val weakerDown = WindGust(0f, 112f, 1, 3, strength = 0.5f)
+        val up = WindGust(0f, 112f, -1)
+        val down = WindGust(0f, 112f, 1)
+        val weakerUp = WindGust(0f, 112f, -1).fadedTo(0.75f)
+        val weakerDown = WindGust(0f, 112f, 1).fadedTo(0.5f)
         val center = 56f
 
         assertEquals(0f, windPushAt(emptyList(), center))
@@ -58,6 +58,32 @@ class WindGustTest {
         assertEquals(-0.5f, windPushAt(listOf(up, weakerDown), center))
         assertEquals(-1f, windPushAt(listOf(up, weakerUp, weakerDown), center))
         assertEquals(1f, windPushAt(listOf(down, weakerDown), center))
+    }
+
+    @Test fun aDraftScrollsAndOnlyFadesOnceItIsDispersing() {
+        checkProperty(
+            seed = 71,
+            cases = 100,
+            generate = { random -> random.nextInt(0, 101).toFloat() to random.nextInt(1, 21) / 100f },
+        ) { (scroll, dt) ->
+            val calm = WindGust(200f, 112f, 1)
+            val dispersing = WindGust(200f, 112f, -1).apply { disperse() }
+
+            listOf(calm, dispersing).forEach { it.advance(scroll, dt) }
+
+            assertEquals(200f - scroll, calm.x)
+            assertEquals(200f - scroll, dispersing.x)
+            assertEquals(1f, calm.strength)
+            assertEquals(1f - dt / GameCore.GUST_DISPERSE_SECONDS, dispersing.strength)
+        }
+    }
+
+    @Test fun aDispersingDraftFadesToNothingAndNoFurther() {
+        val draft = WindGust(200f, 112f, 1).apply { disperse() }
+
+        draft.advance(0f, GameCore.GUST_DISPERSE_SECONDS * 2f)
+
+        assertEquals(0f, draft.strength)
     }
 
     private data class Draft(
