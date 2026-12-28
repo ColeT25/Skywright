@@ -1,6 +1,7 @@
 package com.skywright.game.agent
 
 import com.skywright.game.Campaign
+import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
@@ -40,11 +41,11 @@ class AgentRunTest {
 
     @Test fun onlyAGlideOfAtLeastTheHoldThresholdFires() {
         val short = AgentRun(RunSetup("1-1", turnTicks = 0))
-        short.perform(Command.Glide(AgentRun.ticksFor(150.0)))
+        short.perform(Command.Glide(GameCore.ticksForMilliseconds(150.0)))
         assertFalse(GameEvent.FIRE in short.lastMoveEvents)
 
         val long = AgentRun(RunSetup("1-1", turnTicks = 0))
-        long.perform(Command.Glide(AgentRun.ticksFor(250.0)))
+        long.perform(Command.Glide(GameCore.ticksForMilliseconds(250.0)))
         assertTrue(GameEvent.FIRE in long.lastMoveEvents)
         assertNotNull(long.core.aimState().pulse)
     }
@@ -132,7 +133,7 @@ class AgentRunTest {
 
     private fun pilot(run: AgentRun): Command {
         val frame = run.core.frame()
-        val turn = run.setup.turnTicks * AgentRun.STEP
+        val turn = (GameCore.millisecondsForTicks(run.setup.turnTicks) / 1000.0).toFloat()
         // Estimate where the next input will land using the pilot's model of gravity.
         val landing = frame.moth.y + frame.moth.vy * turn + 850f * turn * turn / 2f
         val wall = frame.walls.firstOrNull { it.x + it.width > frame.moth.x - frame.moth.radius }

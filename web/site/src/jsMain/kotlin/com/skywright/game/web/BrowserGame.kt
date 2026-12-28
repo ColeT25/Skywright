@@ -23,7 +23,6 @@ import org.w3c.dom.url.URLSearchParams
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val TIME_STEP = 1.0 / 60
 private const val MAX_FRAME_STEPS = 6
 private val pageIsHidden: Boolean get() = document.asDynamic().hidden == true
 
@@ -249,14 +248,10 @@ private class BrowserGame(
             if (!pageIsHidden) {
                 ambient += elapsed.toFloat()
                 if (game.phase == GamePhase.PLAYING) {
-                    accumulator += elapsed
-                    var steps = 0
-                    while (accumulator >= TIME_STEP && steps < MAX_FRAME_STEPS) {
-                        game.update(TIME_STEP.toFloat())
-                        accumulator -= TIME_STEP
-                        steps++
-                    }
-                    if (steps == MAX_FRAME_STEPS) accumulator = 0.0
+                    val timing = GameCore.ticksForElapsedTime(accumulator + elapsed)
+                    val steps = timing.ticks.coerceAtMost(MAX_FRAME_STEPS)
+                    repeat(steps) { game.step() }
+                    accumulator = if (steps == MAX_FRAME_STEPS) 0.0 else timing.remainingSeconds
                 }
                 drainEvents()
                 var frame = game.frame()

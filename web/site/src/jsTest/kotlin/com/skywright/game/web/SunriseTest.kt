@@ -83,7 +83,7 @@ class SunriseTest {
                 }
             }
             if (core.phase != GamePhase.PLAYING) break
-            core.update(1f / 60f)
+            core.step()
             heights += sunY(core)
         }
         return core to heights

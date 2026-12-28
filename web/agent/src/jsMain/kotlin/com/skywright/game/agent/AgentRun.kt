@@ -5,7 +5,6 @@ import com.skywright.game.GameCore
 import com.skywright.game.GameEvent
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
-import kotlin.math.roundToInt
 
 /** A press ([down]) or release, applied after [tick] simulation steps. */
 data class Input(
@@ -111,7 +110,7 @@ data class MoveStart(
 )
 
 /**
- * Drives a [GameCore] one command at a time at the browser's fixed 60 Hz step.
+ * Drives a [GameCore] one command at a time with the same fixed ticks as the browser.
  * [replay] uses the setup, recorded [inputs], and [tick] to rebuild a CLI flight.
  */
 class AgentRun internal constructor(
@@ -121,11 +120,6 @@ class AgentRun internal constructor(
     constructor(setup: RunSetup) : this(setup, invincible = false)
 
     companion object {
-        const val TICKS_PER_SECOND = 60
-        const val STEP = 1f / TICKS_PER_SECOND
-
-        fun ticksFor(milliseconds: Double): Int = (milliseconds * TICKS_PER_SECOND / 1000.0).roundToInt()
-
         fun replay(
             setup: RunSetup,
             inputs: List<Input>,
@@ -220,7 +214,7 @@ class AgentRun internal constructor(
     private fun advance(count: Int) {
         repeat(count) {
             if (finished) return
-            core.update(STEP)
+            core.step()
             tick++
         }
     }
@@ -231,7 +225,7 @@ class AgentRun internal constructor(
             core.beginPress()
             heldSince = tick
         } else if (since != null) {
-            core.endPress((tick - since) * STEP)
+            core.endPress((GameCore.millisecondsForTicks(tick - since) / 1000.0).toFloat())
             heldSince = null
         }
         recorded += Input(tick, down)

@@ -2,6 +2,7 @@ package com.skywright.game.agent
 
 import com.skywright.game.BossKind
 import com.skywright.game.EnrageableBoss
+import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.OpeningBoss
 
@@ -71,8 +72,8 @@ private fun dispatch(
             "flap" -> Command.Flap.also { args.expectArguments(0) }
             "press" -> Command.Press.also { args.expectArguments(0) }
             "release" -> Command.Release.also { args.expectArguments(0) }
-            "glide" -> Command.Glide(AgentRun.ticksFor(args.duration(MAX_GLIDE_MS)))
-            "wait" -> Command.Wait(AgentRun.ticksFor(args.duration(MAX_WAIT_MS)))
+            "glide" -> Command.Glide(GameCore.ticksForMilliseconds(args.duration(MAX_GLIDE_MS)))
+            "wait" -> Command.Wait(GameCore.ticksForMilliseconds(args.duration(MAX_WAIT_MS)))
             else -> throw IllegalArgumentException("Unknown command \"$name\". Run `help` to see the commands.")
         }
     run.perform(command)
@@ -89,7 +90,7 @@ private fun newSetup(args: ParsedArgs): RunSetup {
     val turnTicks =
         when {
             args.flags.contains("free") -> 0
-            turnMs != null -> AgentRun.ticksFor(turnMs)
+            turnMs != null -> GameCore.ticksForMilliseconds(turnMs)
             else -> RunSetup.DEFAULT_TURN_TICKS
         }
     return if (args.hasStartOptions) {
