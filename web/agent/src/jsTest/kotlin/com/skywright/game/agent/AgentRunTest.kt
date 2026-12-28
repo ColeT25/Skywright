@@ -111,7 +111,11 @@ class AgentRunTest {
     }
 
     @Test fun unknownFlightsAreRejected() {
-        assertFailsWith<IllegalArgumentException> { RunSetup("4-6") }
+        val unknown = assertFailsWith<IllegalArgumentException> { RunSetup("4-6") }
+        assertEquals(
+            "Unknown flight \"4-6\". Use a level code (1-1 to ${Campaign.levels.last().code}), \"endless\", or \"rush\".",
+            unknown.message,
+        )
         assertFailsWith<IllegalArgumentException> { RunSetup("1-1", turnTicks = -1) }
     }
 

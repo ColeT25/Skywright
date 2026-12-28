@@ -316,11 +316,22 @@ class WorldTickPropertyTest {
             }
         }
         assertEquals(BossState.GAUNTLET, boss.state)
-        assertEquals(EnrageableBoss.STORM_CROW.gauntlet.map { it.x }, world.walls.map { it.x })
+        assertEquals(
+            EnrageableBoss.STORM_CROW.retreats
+                .single()
+                .walls
+                .map { it.x },
+            world.walls.map { it.x },
+        )
 
         repeat(60) { world.stepBoss(step, wind = 0f) }
 
-        assertEquals(EnrageableBoss.STORM_CROW.gauntlet.size, world.walls.size)
+        assertEquals(
+            EnrageableBoss.STORM_CROW.retreats
+                .single()
+                .walls.size,
+            world.walls.size,
+        )
     }
 
     @Test fun aDraftFromABirdStartsJustPastTheEdgeOfTheSky() {

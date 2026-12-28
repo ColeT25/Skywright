@@ -36,7 +36,7 @@ public sealed interface GameMode {
         }
     }
 
-    /** Every bird in order on one life, including Storm Crow's gauntlet. */
+    /** Every bird in order on one life, including the walls each bird's retreats send in. */
     public data object BossRush : Standard
 
     /**

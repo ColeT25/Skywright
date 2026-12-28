@@ -315,6 +315,9 @@ private fun help(): String =
 
       Some bands drift up and down. In World 4, some openings keep
       drifting after the cut. Their openingVy is negative when rising.
+      Some openings close after the cut: they shrink evenly by closing.rate
+      pixels of height per second until they are closing.min tall, so a
+      later cut leaves a taller opening to fly through.
       Drafts push the moth while it is inside them.
       Boss levels end with a bird after the last wall. Hit it with
       bursts (glide and release at its height) when no closed wall is on screen
@@ -323,8 +326,12 @@ private fun help(): String =
         blast         a shot flies toward where you are when it fires.
         volley        a wall of shots with one opening; be at "opening".
         enraged       at low health the bird gets faster and fires twice.
-        gauntlet      Storm Crow retreats once. Clear the walls while it is
-                      away; it returns enraged after a short recovery.
+        gauntlet      Storm Crow retreats once and the Nightjar twice. Clear
+                      the walls while the bird is away; it returns after a
+                      short recovery, enraged if it roared as it left.
+        sweep         Back from its second retreat, the Nightjar tears across
+                      the sky five times from the right. "sweep" is the band
+                      its wake will fill; be outside it when progress is 100%.
 
     TIMING
       Timed mode (the default): every move first lets 150 ms of game time
@@ -334,7 +341,7 @@ private fun help(): String =
 
     COMMANDS
       new <flight> [--free] [--turn-ms N] [--seed N]
-                      Start 1-1 to 4-5, endless, or rush.
+                      Start ${FlightNames.levelRange}, endless, or rush.
       new endless --sunrise N
                       Start at N percent of the way to dawn (0–100).
       new endless --boss ${BossKind.entries.joinToString("|") { it.id }} [--enraged]
@@ -371,7 +378,8 @@ private fun help(): String =
              second.
       walls  walls on screen: "x" is the left edge; "band" is the target of a
              closed wall; "opening" is the gap in an opened one; "bandVy" is
-             how fast a drifting band is moving.
+             how fast a drifting band is moving; "closing" is how an opening
+             shrinks after the cut (its rate is 0 once it stops).
       drafts on screen: where they are and which way they push.
       boss   the bird's state, position, and any warning or shots in flight.
     """.trimIndent()

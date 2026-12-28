@@ -1,10 +1,16 @@
 package com.skywright.game.agent
 
+import com.skywright.game.BossState
 import com.skywright.game.EnrageableBoss
+import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.OpeningBoss
+import com.skywright.game.SweepPass
+import com.skywright.game.WallOpening
+import com.skywright.game.WallView
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -309,6 +315,57 @@ class AgentCliTest {
         opened.perform(Command.Wait(30))
         val wall = (JSON.parse<dynamic>(observe(opened)).walls as Array<dynamic>).first()
         assertTrue(wall.opening != null && wall.band == null)
+    }
+
+    @Test fun aClosingWallShowsHowItClosesBeforeAndAfterTheCut() {
+        fun view(
+            opening: WallOpening?,
+            shrinking: Boolean,
+            closingRate: Float? = 30f,
+        ) = WallView(
+            x = 200f,
+            weakCenter = 350f,
+            weakHalfHeight = 98f,
+            opening = opening,
+            driftAmplitude = 0f,
+            driftVelocity = 0f,
+            openingVelocity = null,
+            openAge = 0f,
+            missAge = 0f,
+            closingRate = closingRate,
+            closingFloor = closingRate?.let { 140f },
+            shrinking = shrinking,
+        )
+
+        assertEquals(linkedMapOf<String, Any?>("rate" to 30f, "min" to 140f), wallFields(view(null, shrinking = false))["closing"])
+        assertEquals(
+            linkedMapOf<String, Any?>("rate" to 30f, "min" to 140f),
+            wallFields(view(WallOpening(260f, 440f), shrinking = true))["closing"],
+        )
+        assertEquals(
+            linkedMapOf<String, Any?>("rate" to 0f, "min" to 140f),
+            wallFields(view(WallOpening(280f, 420f), shrinking = false))["closing"],
+        )
+        assertFalse("closing" in wallFields(view(null, shrinking = false, closingRate = null)))
+        assertEquals(
+            "{\"x\":200,\"width\":52,\"opening\":{\"top\":260,\"bottom\":440},\"closing\":{\"rate\":30,\"min\":140}}",
+            jsonValue(wallFields(view(WallOpening(260f, 440f), shrinking = true))),
+        )
+    }
+
+    @Test fun aSweepShowsItsBandAndHowCloseItIs() {
+        val bird = checkNotNull(GameCore(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.NIGHTJAR))).frame().boss)
+        val band = SweepPass(200f, 460f, 1.1f)
+
+        val warning = describeBoss(bird.copy(state = BossState.SWEEP_WARNING, sweep = band, stateTime = 0.55f), compact = false)
+        assertEquals("sweep warning", warning["state"])
+        assertEquals(linkedMapOf<String, Any?>("top" to 200f, "bottom" to 460f, "progress" to "50%"), warning["sweep"])
+
+        val passing = describeBoss(bird.copy(state = BossState.SWEEP, sweep = band), compact = false)
+        assertEquals("sweeping", passing["state"])
+        assertEquals("100%", (passing["sweep"] as Map<*, *>)["progress"])
+
+        assertFalse("sweep" in describeBoss(bird, compact = false))
     }
 
     @Test fun volleyWarningsShowTheOpeningAndLanes() {

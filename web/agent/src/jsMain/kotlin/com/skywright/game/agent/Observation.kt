@@ -10,6 +10,7 @@ import com.skywright.game.GamePhase
 import com.skywright.game.OpeningBoss
 import com.skywright.game.Playfield
 import com.skywright.game.ShotStatus
+import com.skywright.game.WallView
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -83,22 +84,7 @@ fun observe(
     fields["sky"] =
         linkedMapOf("top" to Playfield.TOP, "bottom" to Playfield.BOTTOM, "width" to Playfield.WIDTH, "scroll" to frame.wallSpeed)
     fields["walls"] =
-        frame.walls.filter { it.x < Playfield.WIDTH && it.x + it.width > 0f }.map { wall ->
-            val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to wall.width)
-            val opening = wall.opening
-            if (opening == null) {
-                entry["band"] =
-                    linkedMapOf("top" to wall.weakCenter - wall.weakHalfHeight, "bottom" to wall.weakCenter + wall.weakHalfHeight)
-                if (wall.driftAmplitude != 0f) {
-                    entry["drift"] = wall.driftAmplitude
-                    entry["bandVy"] = wall.driftVelocity
-                }
-            } else {
-                entry["opening"] = linkedMapOf("top" to opening.top, "bottom" to opening.bottom)
-                wall.openingVelocity?.let { entry["openingVy"] = it }
-            }
-            entry
-        }
+        frame.walls.filter { it.x < Playfield.WIDTH && it.x + it.width > 0f }.map(::wallFields)
     fields["drafts"] =
         frame.gusts.filter { it.x < Playfield.WIDTH && it.x + it.width > 0f }.map {
             linkedMapOf(
@@ -124,6 +110,33 @@ fun observe(
         if (fields["boss"] == null) fields.remove("boss")
     }
     return toJson(fields, compact)
+}
+
+/**
+ * What a player can see of one wall. A closing wall reports its "closing" rate
+ * and "min" height: before the cut, how it will close; after, the rate it is
+ * closing at now, which is 0 once it has stopped.
+ */
+internal fun wallFields(wall: WallView): LinkedHashMap<String, Any?> {
+    val entry = linkedMapOf<String, Any?>("x" to wall.x, "width" to wall.width)
+    val opening = wall.opening
+    if (opening == null) {
+        entry["band"] =
+            linkedMapOf("top" to wall.weakCenter - wall.weakHalfHeight, "bottom" to wall.weakCenter + wall.weakHalfHeight)
+        if (wall.driftAmplitude != 0f) {
+            entry["drift"] = wall.driftAmplitude
+            entry["bandVy"] = wall.driftVelocity
+        }
+    } else {
+        entry["opening"] = linkedMapOf("top" to opening.top, "bottom" to opening.bottom)
+        wall.openingVelocity?.let { entry["openingVy"] = it }
+    }
+    val rate = wall.closingRate
+    val floor = wall.closingFloor
+    if (rate != null && floor != null) {
+        entry["closing"] = linkedMapOf("rate" to if (opening == null || wall.shrinking) rate else 0f, "min" to floor)
+    }
+    return entry
 }
 
 internal fun summarize(
@@ -161,7 +174,7 @@ private fun outcome(phase: GamePhase): String =
 
 private fun flightTimeMs(run: AgentRun): Int = GameCore.millisecondsForTicks(run.tick).toLong().toInt()
 
-private fun describeBoss(
+internal fun describeBoss(
     boss: BossView,
     compact: Boolean,
 ): Map<String, Any?> {
@@ -179,6 +192,8 @@ private fun describeBoss(
                     BossState.RETREAT -> "retreating"
                     BossState.GAUNTLET -> "gauntlet"
                     BossState.RECOVER -> "recovering"
+                    BossState.SWEEP_WARNING -> "sweep warning"
+                    BossState.SWEEP -> "sweeping"
                     else -> boss.state.name.lowercase()
                 },
         )
@@ -189,6 +204,9 @@ private fun describeBoss(
     }
     if (boss.state == BossState.TELEGRAPH) {
         entry["diveLane"] = linkedMapOf("top" to boss.targetY - boss.radius, "bottom" to boss.targetY + boss.radius)
+    }
+    boss.sweep?.let { band ->
+        entry["sweep"] = linkedMapOf("top" to band.top, "bottom" to band.bottom, "progress" to percent(boss.sweepWarning))
     }
     when (boss.charging) {
         BossMove.BLAST -> entry["charging"] = linkedMapOf("attack" to "blast", "progress" to percent(boss.chargeProgress))

@@ -50,10 +50,21 @@ internal class Wall(
     val openingHeight: Float = 164f,
     private val movement: WallMovement = WallMovement.Stationary,
     driftPhase: Float = 0f,
+    /** Makes the doorway shrink from [openingHeight] once cut. */
+    val closing: WallClosing? = null,
 ) : PulseTarget {
     companion object {
         const val WIDTH = 52f
+
+        /** The smallest doorway an authored wall may have: the moth is 24 across. */
+        const val MIN_OPENING_HEIGHT = 120f
         const val DRIFT_RATE = 1.7f
+    }
+
+    init {
+        require(closing == null || closing.floor < openingHeight) {
+            "A doorway $openingHeight tall can't close to ${closing?.floor}."
+        }
     }
 
     var x = x
@@ -66,9 +77,16 @@ internal class Wall(
     val opening: WallOpening?
         get() =
             gapCenter?.let { center ->
-                val half = openingHeight / 2f
+                val half = doorwayHeight / 2f
                 WallOpening(center - half, center + half)
             }
+
+    /** How tall the doorway is now: [openingHeight] when cut, shrinking from then on if the wall closes. */
+    val doorwayHeight: Float
+        get() = closing?.let { max(it.floor, openingHeight - it.rate * openAge) } ?: openingHeight
+
+    /** True while a cut doorway is still closing toward its floor. */
+    val shrinking: Boolean get() = closing != null && cutCenter != null && doorwayHeight > closing.floor
     var scored = false
         private set
     var openAge = 0f
@@ -142,5 +160,5 @@ internal class Wall(
     override fun toString(): String =
         "Wall(x=$x, gapCenter=$gapCenter, scored=$scored, openAge=$openAge, " +
             "baseCenter=$baseCenter, weakHalfHeight=$weakHalfHeight, openingHeight=$openingHeight, missAge=$missAge, " +
-            "driftAmplitude=$driftAmplitude, driftPhase=$driftPhase)"
+            "driftAmplitude=$driftAmplitude, driftPhase=$driftPhase, closing=$closing)"
 }

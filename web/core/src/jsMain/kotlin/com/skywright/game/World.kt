@@ -17,16 +17,22 @@ internal data class WallPlacement(
     val movement: WallMovement = WallMovement.Stationary,
     val driftPhase: Float = 0f,
     val gust: GustPlacement? = null,
+    val closing: WallClosing? = null,
 ) {
     companion object {
         /** Room to recover between the end of a draft and the next wall. */
         const val GUST_RECOVERY_DISTANCE = 350f
 
+        /** The least recovery room an authored wall may ask for. */
+        const val MIN_GUST_RECOVERY_DISTANCE = 150f
+
+        /** Places an authored [wall], whose doorway is [defaultOpeningHeight] tall unless the wall sets its own. */
         fun authored(
             wall: LevelWall,
-            openingHeight: Float,
-        ): WallPlacement =
-            WallPlacement(
+            defaultOpeningHeight: Float,
+        ): WallPlacement {
+            val openingHeight = wall.openingHeight ?: defaultOpeningHeight
+            return WallPlacement(
                 wall.x,
                 wall.center,
                 weakHalfHeight = openingHeight / 2f - 2f,
@@ -36,9 +42,11 @@ internal data class WallPlacement(
                     if (wall.wind == 0) {
                         null
                     } else {
-                        GustPlacement(wall.x - GUST_RECOVERY_DISTANCE - WindGust.DEFAULT_WIDTH, wall.wind)
+                        GustPlacement(wall.x - wall.windRecovery - WindGust.DEFAULT_WIDTH, wall.wind)
                     },
+                closing = wall.closing,
             )
+        }
     }
 }
 
@@ -139,7 +147,7 @@ internal class World(
         val bird = boss
         val paced =
             if (bird?.inIntermission == true) {
-                min(baseSpeed, BossFight.GAUNTLET_MAX_BASE_SPEED)
+                min(baseSpeed, bird.retreat?.maxBaseSpeed ?: BossFight.GAUNTLET_MAX_BASE_SPEED)
             } else {
                 baseSpeed * (1f + ENRAGED_SCROLL * (bird?.fury ?: 0f))
             }
@@ -201,7 +209,8 @@ internal class World(
         val bird = boss ?: return null
         if (bird.enraged && !bird.inIntermission) gustList.forEach { it.disperse() }
         val step = bird.update(dt, moth.y, wind.compareTo(0f))
-        if (step.opensGauntlet) bird.gauntlet.forEach { addWall(WallPlacement.authored(it, BossFight.GAUNTLET_OPENING_HEIGHT)) }
+        val retreat = bird.retreat
+        if (step.opensGauntlet && retreat != null) retreat.walls.forEach { addWall(WallPlacement.authored(it, retreat.openingHeight)) }
         return step
     }
 
@@ -321,6 +330,7 @@ internal class World(
                 openingHeight = placement.openingHeight,
                 movement = placement.movement,
                 driftPhase = placement.driftPhase,
+                closing = placement.closing,
             )
         placement.gust?.let { addGust(WindGust(it.x, WindGust.DEFAULT_WIDTH, it.direction)) }
     }

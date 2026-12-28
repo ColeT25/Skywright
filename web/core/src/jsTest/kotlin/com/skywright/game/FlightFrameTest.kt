@@ -39,6 +39,41 @@ class FlightFrameTest {
         assertEquals(listOf(GameEvent.FLAP, GameEvent.FIRE, GameEvent.OPEN), game.takeEvents())
     }
 
+    @Test fun aClosingWallShowsHowItClosesAndWhileItShrinks() {
+        val level =
+            FlightLevel(
+                chapter = 9,
+                number = 1,
+                title = "Closing Test",
+                speed = 120f,
+                openingHeight = 200f,
+                walls = listOf(LevelWall(200f, 350f, closing = WallClosing(rate = 30f)), LevelWall(620f, 350f)),
+            )
+        val game = GameCore(GameMode.Level(level))
+        val (closing, steady) = game.frame().walls
+        assertEquals(30f, closing.closingRate)
+        assertEquals(140f, closing.closingFloor)
+        assertFalse(closing.shrinking)
+        assertNull(steady.closingRate)
+        assertNull(steady.closingFloor)
+        assertFalse(steady.shrinking)
+
+        game.world.walls
+            .first()
+            .cut(350f)
+        assertTrue(
+            game
+                .frame()
+                .walls
+                .first()
+                .shrinking,
+        )
+        game.world.scrollSky(0f, 2f)
+        val shrunk = game.frame().walls.first()
+        assertFalse(shrunk.shrinking)
+        assertEquals(WallOpening(280f, 420f), shrunk.opening)
+    }
+
     @Test fun firingShowsTheShotGuideAtTheMothsHeightUntilItFades() {
         val game = GameCore(GameMode.Practice(listOf(PracticeWall(340f, 350f, 164f))))
         val step = 1f / 60f

@@ -14,6 +14,7 @@ import com.skywright.game.GustView
 import com.skywright.game.Playfield
 import com.skywright.game.ScreenLayout
 import com.skywright.game.ShotStatus
+import com.skywright.game.SweepPass
 import com.skywright.game.WallView
 import org.w3c.dom.CENTER
 import org.w3c.dom.CanvasRenderingContext2D
@@ -26,6 +27,24 @@ import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 
+/** Pale flecks across the Nightjar's body, in its own coordinates. */
+private val NIGHTJAR_SPECKLES = listOf(-8f to -6f, 0f to 3f, 6f to -4f, -2f to -9f, 10f to 5f, -12f to 4f, 14f to -2f)
+
+/** How many rain streaks fall at the heaviest. */
+private const val RAIN_STREAKS = 110
+
+/** How far down the sky a lightning bolt reaches, behind the skyline. */
+private const val BOLT_BOTTOM = 600f
+
+/** The extra space between boss health pips where a new phase begins. */
+private const val PHASE_GAP = 8f
+
+/** How long the sky shakes as a calm bird cries and leaves on a retreat. */
+private const val CALM_RETREAT_SHAKE_SECONDS = 0.5f
+
+/** How far a closing chevron slides inward before it starts again. */
+private const val CHEVRON_TRAVEL = 12f
+
 /** Skywright's original artwork, drawn with the browser's Canvas 2D API. */
 internal class BrowserRenderer(
     private val ctx: CanvasRenderingContext2D,
@@ -37,6 +56,9 @@ internal class BrowserRenderer(
     private val cream = rgb(255, 240, 204)
     private val coral = rgb(255, 161, 149)
     private val gold = rgb(255, 209, 133)
+
+    /** Marks a wall whose doorway closes after the cut. */
+    private val amber = rgb(255, 186, 64)
     private val stars =
         List(58) {
             val rng = Random(314 + it * 17)
@@ -54,6 +76,7 @@ internal class BrowserRenderer(
         width: Int,
         height: Int,
         showHud: Boolean,
+        storm: Storm? = null,
     ) {
         ctx.setTransform(
             ctx.canvas.width.toDouble() / width,
@@ -67,12 +90,17 @@ internal class BrowserRenderer(
         ctx.scale(layout.scale.toDouble(), layout.scale.toDouble())
         val boss = frame.boss
         val fury = boss?.fury ?: 0f
-        if (boss?.state == BossState.ENRAGE) {
-            // The roar shakes the whole sky.
+        if (boss?.state == BossState.ENRAGE || boss?.state == BossState.SWEEP) {
+            // The roar, and every sweep, shakes the whole sky.
             ctx.translate(sin(ambient * 70f) * 3.0, cos(ambient * 61f) * 2.0)
+        } else if (boss?.state == BossState.RETREAT && !boss.enraged && boss.stateTime < CALM_RETREAT_SHAKE_SECONDS) {
+            // A calm bird's cry as it leaves gives the sky a smaller shake.
+            ctx.translate(sin(ambient * 70f) * 1.5, cos(ambient * 61f) * 1.0)
         }
 
-        drawSky(ambient, Sunrise.progress(frame), layout, fury)
+        drawSky(ambient, Sunrise.progress(frame), layout, fury, Sunrise.gloom(frame))
+        // Lightning lights the sky behind the city, never the walls, the bird or the moth.
+        storm?.takeIf { it.flash > 0f }?.let { drawLightning(it, layout) }
         drawHorizon(ambient, frame.distanceTravelled, layout)
 
         // Wide screens show more scenery while preserving the original wall lookahead.
@@ -80,6 +108,7 @@ internal class BrowserRenderer(
         ctx.beginPath()
         ctx.rect(0.0, layout.top.toDouble(), Playfield.WIDTH.toDouble(), (layout.bottom - layout.top).toDouble())
         ctx.clip()
+        drawRain(ambient, Storm.rain(frame))
         frame.gusts.forEach { drawWindGust(it, ambient) }
         frame.walls.forEach { drawWall(it, ambient) }
         frame.boss?.let { drawBoss(it, frame.moth.x, ambient) }
@@ -103,14 +132,22 @@ internal class BrowserRenderer(
         progress: Float,
         layout: ScreenLayout,
         fury: Float = 0f,
+        gloom: Float = 0f,
     ) {
-        // An enraged boss stains the sky red.
+        // An enraged boss stains the sky red, and the Nightjar's night is deeper than any other.
         val stain = fury * 0.55f
+        val night = rgb(3, 5, 14)
+
+        fun shade(
+            dusk: Int,
+            dawn: Int,
+            enraged: Int,
+        ) = blend(blend(blend(dusk, dawn, progress), night, gloom * 0.6f), enraged, stain).css()
         val gradient = ctx.createLinearGradient(0.0, 0.0, 0.0, 720.0)
-        gradient.addColorStop(0.0, blend(blend(rgb(11, 22, 54), rgb(69, 139, 200), progress), rgb(58, 8, 24), stain).css())
-        gradient.addColorStop(1.0 / 3, blend(blend(rgb(31, 45, 88), rgb(115, 173, 218), progress), rgb(96, 18, 38), stain).css())
-        gradient.addColorStop(2.0 / 3, blend(blend(rgb(87, 70, 107), rgb(224, 174, 173), progress), rgb(150, 40, 52), stain).css())
-        gradient.addColorStop(1.0, blend(blend(rgb(180, 103, 116), rgb(255, 199, 137), progress), rgb(214, 70, 62), stain).css())
+        gradient.addColorStop(0.0, shade(rgb(11, 22, 54), rgb(69, 139, 200), rgb(58, 8, 24)))
+        gradient.addColorStop(1.0 / 3, shade(rgb(31, 45, 88), rgb(115, 173, 218), rgb(96, 18, 38)))
+        gradient.addColorStop(2.0 / 3, shade(rgb(87, 70, 107), rgb(224, 174, 173), rgb(150, 40, 52)))
+        gradient.addColorStop(1.0, shade(rgb(180, 103, 116), rgb(255, 199, 137), rgb(214, 70, 62)))
         ctx.globalAlpha = 1.0
         ctx.fillStyle = gradient
         ctx.fillRect(
@@ -122,7 +159,8 @@ internal class BrowserRenderer(
 
         stars.forEachIndexed { index, (sx, sy, radius) ->
             val x = (sx - (ambient * (2f + index % 4)) % 360f + 360f) % 360f
-            val twinkle = ((150 + 75 * sin(ambient * 2f + index)) * (1f - progress * 0.9f)).toInt().coerceIn(0, 230)
+            val twinkle =
+                ((150 + 75 * sin(ambient * 2f + index)) * (1f - progress * 0.9f) * (1f - gloom * 0.7f)).toInt().coerceIn(0, 230)
             fill(cream, twinkle)
             circle(x, sy, radius)
         }
@@ -241,7 +279,13 @@ internal class BrowserRenderer(
             drawPaperPanel(x, width, Playfield.TOP, Playfield.BOTTOM, false, false)
             val weakTop = wall.weakCenter - wall.weakHalfHeight
             val weakBottom = wall.weakCenter + wall.weakHalfHeight
-            val targetColor = if (wall.missAge > 0f) coral else cyan
+            val closes = wall.closingRate != null
+            val targetColor =
+                when {
+                    wall.missAge > 0f -> coral
+                    closes -> amber
+                    else -> cyan
+                }
             fill(targetColor, if (wall.missAge > 0f) 110 else 58)
             rect(x + 4f, weakTop, x + width - 4f, weakBottom)
             stroke(targetColor, 235, 2.5f)
@@ -251,6 +295,7 @@ internal class BrowserRenderer(
             circle(x + width / 2f, wall.weakCenter, 6f)
             fill(dark)
             circle(x + width / 2f, wall.weakCenter, 2.5f)
+            wall.closingRate?.let { drawClosingChevrons(x + width / 2f, weakTop, weakBottom, it, ambient) }
         } else {
             val upper = opening.top
             val lower = opening.bottom
@@ -276,6 +321,31 @@ internal class BrowserRenderer(
                 line(centerX - 7f, tip - direction * 7f, centerX, tip)
                 line(centerX + 7f, tip - direction * 7f, centerX, tip)
             }
+            if (wall.shrinking) wall.closingRate?.let { drawClosingChevrons(x + width / 2f, upper, lower, it, ambient) }
+        }
+    }
+
+    /**
+     * Amber chevrons just inside [top] and [bottom], pointing inward: this doorway
+     * closes. They slide inward as fast as each edge closes, half the [rate] at
+     * which the doorway shrinks, so a faster wall shows faster chevrons.
+     */
+    private fun drawClosingChevrons(
+        centerX: Float,
+        top: Float,
+        bottom: Float,
+        rate: Float,
+        ambient: Float,
+    ) {
+        val travel = ((ambient * rate / 2f) % CHEVRON_TRAVEL + CHEVRON_TRAVEL) % CHEVRON_TRAVEL
+        // Each chevron brightens along its run and dims as it starts again, but never fades
+        // out: before the cut, the chevrons are what mark a wall as closing.
+        val alpha = (130f + 115f * sin(PI.toFloat() * travel / CHEVRON_TRAVEL)).toInt().coerceIn(130, 245)
+        stroke(amber, alpha, 3f)
+        for ((edge, direction) in listOf(top to 1f, bottom to -1f)) {
+            val tip = edge + direction * (10f + travel)
+            line(centerX - 7f, tip - direction * 7f, centerX, tip)
+            line(centerX + 7f, tip - direction * 7f, centerX, tip)
         }
     }
 
@@ -355,6 +425,7 @@ internal class BrowserRenderer(
         ambient: Float,
     ) {
         boss.shots.forEach { drawBossShot(it, ambient) }
+        boss.sweep?.let { drawSweep(boss, it, ambient) }
         if (boss.state == BossState.GAUNTLET || boss.state == BossState.RECOVER) return
         if (boss.x > Playfield.WIDTH + 60f * boss.kind.scale) return
         val telegraphing = boss.state == BossState.TELEGRAPH
@@ -382,8 +453,10 @@ internal class BrowserRenderer(
                 EnrageableBoss.KESTREL -> rgb(214, 132, 86) to rgb(150, 86, 62)
                 EnrageableBoss.NIGHT_RAVEN -> rgb(48, 42, 78) to rgb(30, 27, 54)
                 EnrageableBoss.STORM_CROW -> rgb(46, 70, 90) to rgb(26, 44, 61)
+                EnrageableBoss.SHRIKE -> rgb(196, 200, 210) to rgb(72, 76, 92)
+                EnrageableBoss.NIGHTJAR -> rgb(122, 98, 76) to rgb(74, 58, 46)
             }
-        val diving = boss.state == BossState.SWOOP
+        val diving = boss.state == BossState.SWOOP || boss.state == BossState.SWEEP
         val lift =
             when {
                 diving -> 0.2f
@@ -429,18 +502,48 @@ internal class BrowserRenderer(
                 fill(cyan, 155)
                 poly(-28f, -9f, -20f, -13f, -11f, -10f, -22f, -8f)
             }
+            EnrageableBoss.NIGHTJAR -> {
+                // Bark-mottled plumage and a pale band at the throat.
+                fill(cream, 90)
+                for ((px, py) in NIGHTJAR_SPECKLES) circle(px, py, 1.6f)
+                fill(cream, 130)
+                poly(-27f, 1f, -16f, 3f, -15f, 6f, -26f, 4f)
+            }
+            EnrageableBoss.SHRIKE -> {
+                // A dark mask through the eye, and a hook at the tip of the beak.
+                fill(dark, 225)
+                poly(-31f, -11f, -10f, -10f, -9f, -4f, -30f, -4f)
+                fill(gold)
+                poly(-40f, -3f, -41f, 2f, -37f, -2f)
+            }
         }
         fill(gold)
         // The beak opens while a blast charges.
-        val gape = progress * 4f
+        val nightjar = boss.kind == EnrageableBoss.NIGHTJAR
+        // The Nightjar's whole mouth opens wide as it charges.
+        val gape = progress * if (nightjar) 11f else 4f
         poly(-29f, -8f - gape, -40f, -3f - gape, -28f, -3f)
         poly(-29f, -3f, -38f, -1f + gape, -28f, 0f + gape)
+        if (nightjar && gape > 1f) {
+            fill(rgb(70, 16, 28), 235)
+            poly(-29f, -4f - gape * 0.7f, -37f, -2f, -29f, -2f + gape * 0.7f)
+        }
         val glaring = telegraphing || furious
         if (glaring) {
             fill(coral, 120)
             circle(-22f, -7f, 6f)
+        } else if (nightjar) {
+            // Eyeshine: the Nightjar's eyes catch the light.
+            fill(amber, 100)
+            circle(-22f, -7f, 5.5f)
         }
-        fill(if (glaring) coral else cream)
+        fill(
+            when {
+                glaring -> coral
+                nightjar -> amber
+                else -> cream
+            },
+        )
         circle(-22f, -7f, 2.8f)
         fill(wing)
         bossWing(lift, 34f, sweep)
@@ -462,6 +565,94 @@ internal class BrowserRenderer(
             }
         }
         ctx.restore()
+    }
+
+    /**
+     * A sweep's band: while it warns, a hatched red band with chevrons pointing the
+     * way the bird will come; as it passes, a dark wake trailing the bird.
+     */
+    private fun drawSweep(
+        boss: BossView,
+        band: SweepPass,
+        ambient: Float,
+    ) {
+        val beat = 0.5f + 0.5f * sin(ambient * 18f)
+        if (boss.state == BossState.SWEEP_WARNING) {
+            val warning = boss.sweepWarning
+            fill(coral, (30 + 60 * warning + 30 * beat).toInt())
+            rect(0f, band.top, Playfield.WIDTH, band.bottom)
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(0.0, band.top.toDouble(), Playfield.WIDTH.toDouble(), (band.bottom - band.top).toDouble())
+            ctx.clip()
+            stroke(coral, (80 + 60 * warning).toInt(), 1.5f)
+            var hatch = band.top - Playfield.WIDTH
+            while (hatch < band.bottom) {
+                line(0f, hatch + Playfield.WIDTH, Playfield.WIDTH, hatch)
+                hatch += 28f
+            }
+            ctx.restore()
+            stroke(coral, 245, 3.5f)
+            line(0f, band.top, Playfield.WIDTH, band.top)
+            line(0f, band.bottom, Playfield.WIDTH, band.bottom)
+            // Chevrons march left from the right edge: the bird comes from there.
+            val middle = (band.top + band.bottom) / 2f
+            stroke(cream, (150 + 90 * beat).toInt(), 3f)
+            for (index in 0 until 3) {
+                val tip = 330f - index * 26f - 40f * warning
+                line(tip + 12f, middle - 14f, tip, middle)
+                line(tip + 12f, middle + 14f, tip, middle)
+            }
+        } else if (boss.state == BossState.SWEEP) {
+            val front = boss.x - boss.radius
+            fill(dark, 215)
+            rect(front, band.top, minOf(Playfield.WIDTH, boss.x + BossView.SWEEP_WAKE), band.bottom)
+            fill(midnight, 120)
+            rect(minOf(Playfield.WIDTH, boss.x + BossView.SWEEP_WAKE), band.top, Playfield.WIDTH, band.bottom)
+            stroke(coral, 230, 3f)
+            line(front, band.top, Playfield.WIDTH, band.top)
+            line(front, band.bottom, Playfield.WIDTH, band.bottom)
+        }
+    }
+
+    /** Thin, slightly slanted rain over the sky, as heavy as [rain] says. */
+    private fun drawRain(
+        ambient: Float,
+        rain: Float,
+    ) {
+        if (rain <= 0f) return
+        stroke(cream, (40 + 50 * rain).toInt(), 1f)
+        repeat((RAIN_STREAKS * rain).toInt()) { index ->
+            val speed = 700f + (index % 5) * 60f
+            val x = ((index * 97.3f + ambient * 40f) % 390f + 390f) % 390f - 15f
+            val y = ((index * 53.7f + ambient * speed) % 780f + 780f) % 780f - 40f
+            line(x, y, x - 4f, y + 18f)
+        }
+    }
+
+    /** A bolt behind the skyline, and the sky lit pale around it. */
+    private fun drawLightning(
+        storm: Storm,
+        layout: ScreenLayout,
+    ) {
+        fill(cream, (255 * storm.flashAlpha).toInt())
+        ctx.fillRect(
+            layout.left.toDouble(),
+            layout.top.toDouble(),
+            (layout.right - layout.left).toDouble(),
+            (layout.bottom - layout.top).toDouble(),
+        )
+        val fork = Random(storm.boltX.toInt())
+        stroke(cream, (235 * storm.flash).toInt(), 2.5f)
+        var x = storm.boltX
+        var y = Playfield.TOP
+        while (y < BOLT_BOTTOM) {
+            val nextX = x + (fork.nextFloat() - 0.5f) * 36f
+            val nextY = y + 30f + fork.nextFloat() * 30f
+            line(x, y, nextX, nextY)
+            x = nextX
+            y = nextY
+        }
     }
 
     /** A red glow at the screen edges that throbs in time with the heartbeat. */
@@ -619,11 +810,20 @@ internal class BrowserRenderer(
                 }
             label(score, 180f, 35f, 29f, cream, titleFace)
         } else {
-            val title = if (boss.enraged) "ENRAGED ${boss.kind.title.uppercase()}" else boss.kind.title.uppercase()
+            val name = boss.kind.title.uppercase()
+            val title =
+                when {
+                    boss.enraged -> "ENRAGED $name"
+                    boss.kind == EnrageableBoss.NIGHTJAR && boss.phase >= 1 -> "$name · MOONLESS"
+                    else -> name
+                }
             label(title, 180f, 22f, 11f, coral, titleFace)
             val total = boss.kind.health
+            // A small gap splits the pips wherever a new phase begins, so the next one can be seen coming.
+            val thresholds = (boss.kind as? EnrageableBoss)?.phaseHealths.orEmpty()
+            val span = (total - 1) * 17f + thresholds.size * PHASE_GAP
             for (index in 0 until total) {
-                val x = 180f + (index - (total - 1) / 2f) * 17f
+                val x = 180f - span / 2f + index * 17f + thresholds.count { index >= it } * PHASE_GAP
                 val alive = index < boss.health
                 val flash = boss.enraged && alive && sin(ambient * 14f) > 0f
                 fill(
@@ -640,11 +840,13 @@ internal class BrowserRenderer(
             }
         }
         val intermissionCue =
-            if (boss?.inIntermission == true) {
+            if (boss?.state == BossState.SWEEP_WARNING) {
+                "GET CLEAR"
+            } else if (boss?.inIntermission == true) {
                 when (boss.state) {
-                    BossState.ENRAGE, BossState.RETREAT -> "STORM CROW RETREATS"
+                    BossState.ENRAGE, BossState.RETREAT -> "${boss.kind.title.uppercase()} RETREATS"
                     BossState.GAUNTLET -> "CLEAR THE WALLS"
-                    BossState.RECOVER -> "STORM CROW IS RETURNING"
+                    BossState.RECOVER -> "${boss.kind.title.uppercase()} IS RETURNING"
                     else -> null
                 }
             } else {
