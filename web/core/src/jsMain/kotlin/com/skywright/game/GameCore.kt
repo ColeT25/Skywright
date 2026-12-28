@@ -1,5 +1,6 @@
 package com.skywright.game
 
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 public enum class GamePhase { READY, PLAYING, PAUSED, OVER, WON }
@@ -20,6 +21,12 @@ public enum class GameEvent {
     BOSS_ENRAGE,
     BOSS_PULSE,
 }
+
+/** Whole simulation ticks and the time left after those ticks are accounted for. */
+public data class ElapsedTicks(
+    val ticks: Int,
+    val remainingSeconds: Double,
+)
 
 /**
  * Fixed-step simulation of one run of [mode], driven by the browser game loop
@@ -48,6 +55,23 @@ public class GameCore internal constructor(
     public companion object {
         /** The seed a flight uses when none is chosen. */
         public const val DEFAULT_SEED: Int = 19
+
+        private const val TICKS_PER_SECOND = 60
+        private const val TICK_SECONDS = 1.0 / TICKS_PER_SECOND
+
+        /** Splits accumulated time into whole ticks and time to carry into the next call. */
+        public fun ticksForElapsedTime(accumulatedSeconds: Double): ElapsedTicks {
+            if (!accumulatedSeconds.isFinite() || accumulatedSeconds <= 0.0) return ElapsedTicks(0, 0.0)
+            val ticks = (accumulatedSeconds / TICK_SECONDS).toInt()
+            val remainingSeconds = (accumulatedSeconds - ticks * TICK_SECONDS).coerceAtLeast(0.0)
+            return ElapsedTicks(ticks, remainingSeconds)
+        }
+
+        /** Converts a requested duration to the nearest whole simulation tick. */
+        public fun ticksForMilliseconds(milliseconds: Double): Int = (milliseconds * TICKS_PER_SECOND / 1000.0).roundToInt()
+
+        /** The simulated duration of [ticks] in milliseconds. */
+        public fun millisecondsForTicks(ticks: Int): Double = ticks * 1000.0 / TICKS_PER_SECOND
     }
 
     private val random = newRandom(seed)
@@ -206,8 +230,13 @@ public class GameCore internal constructor(
         record(GameEvent.FIRE)
     }
 
-    /** Advances a playing flight by one finite, positive step in seconds. Other steps are ignored. */
-    public fun update(dt: Float) {
+    /** Advances a playing flight by one fixed simulation tick. */
+    public fun step() {
+        update(TICK_SECONDS.toFloat())
+    }
+
+    /** Advances the simulation with an explicit time step for core tests. */
+    internal fun update(dt: Float) {
         if (world.phase != GamePhase.PLAYING || !dt.isFinite() || dt <= 0f) return
         rules = rules.beforeStep(world.boss != null, dt)
         world.advanceClocks(dt)

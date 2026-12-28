@@ -95,7 +95,7 @@ class GoldenFlightTest {
         var frame = 0
         while (frame < flight.frames && game.world.phase == GamePhase.PLAYING) {
             held = play(game, frame, held)
-            game.update(1f / 60f)
+            game.step()
             game.world.assertInvariants("in ${flight.name} at frame $frame")
             hash.add(fingerprint(game, game.takeEvents()))
             frame++

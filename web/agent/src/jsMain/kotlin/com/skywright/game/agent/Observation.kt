@@ -4,6 +4,7 @@ import com.skywright.game.BossKind
 import com.skywright.game.BossMove
 import com.skywright.game.BossState
 import com.skywright.game.BossView
+import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
 import com.skywright.game.OpeningBoss
@@ -33,7 +34,7 @@ fun observe(
             GameMode.BossRush -> "Boss rush"
             is GameMode.Endless -> "Endless (seed ${setup.seed})"
         }
-    fields["mode"] = if (setup.free) "free" else "timed, ${setup.turnTicks * 1000 / AgentRun.TICKS_PER_SECOND} ms per command"
+    fields["mode"] = if (setup.free) "free" else "timed, ${GameCore.millisecondsForTicks(setup.turnTicks).toInt()} ms per command"
     fields["phase"] = outcome(frame.phase)
     fields["timeMs"] = flightTimeMs(run)
     fields["events"] = run.lastMoveEvents.map { it.name.lowercase() }
@@ -138,7 +139,7 @@ internal fun summarize(
             "commands" to run.commandCount,
             "seed" to setup.seed,
             "turnTicks" to setup.turnTicks,
-            "turnMs" to (setup.turnTicks * 1000.0 / AgentRun.TICKS_PER_SECOND),
+            "turnMs" to GameCore.millisecondsForTicks(setup.turnTicks),
         )
     setup.customStart?.let { start ->
         fields["sunrise"] = start.sunrise
@@ -158,7 +159,7 @@ private fun outcome(phase: GamePhase): String =
         else -> phase.name.lowercase()
     }
 
-private fun flightTimeMs(run: AgentRun): Int = (run.tick.toLong() * 1000 / AgentRun.TICKS_PER_SECOND).toInt()
+private fun flightTimeMs(run: AgentRun): Int = GameCore.millisecondsForTicks(run.tick).toLong().toInt()
 
 private fun describeBoss(
     boss: BossView,
