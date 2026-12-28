@@ -23,6 +23,58 @@ internal class BossTuning(
     val hitTightness: Float = 1f,
     /** The Night Raven stirs up a draft each time it settles. */
     val raisesWind: Boolean = false,
+    /** The opening a volley leaves, and the narrower one an enraged bird leaves. */
+    val volleyGap: Float = BossFight.VOLLEY_GAP,
+    val enragedVolleyGap: Float = BossFight.ENRAGED_VOLLEY_GAP,
+) {
+    init {
+        require(enragedVolleyGap <= volleyGap && enragedVolleyGap >= BossFight.MIN_VOLLEY_GAP) {
+            "Volley gaps of $volleyGap and $enragedVolleyGap must narrow when enraged and stay at least ${BossFight.MIN_VOLLEY_GAP}."
+        }
+    }
+}
+
+/**
+ * A bird leaving the sky mid-fight. Its [walls] fly in while it is away, each
+ * doorway [openingHeight] tall unless the wall sets its own, and the sky scrolls
+ * no faster than [maxBaseSpeed] before a glide's boost.
+ */
+internal class Retreat(
+    val walls: List<LevelWall>,
+    val openingHeight: Float = BossFight.GAUNTLET_OPENING_HEIGHT,
+    val maxBaseSpeed: Float = BossFight.GAUNTLET_MAX_BASE_SPEED,
+    /** Passes the bird tears across the sky on its way back, one after another, before it settles again. */
+    val sweeps: List<SweepPass> = emptyList(),
+) {
+    init {
+        require(walls.isNotEmpty()) { "A retreat needs walls to clear while the bird is away." }
+    }
+}
+
+/**
+ * One pass of a sweep. After [warningSeconds] of warning, the bird tears across
+ * the sky from the right, and its wake hits anything between [top] and [bottom].
+ */
+public data class SweepPass(
+    val top: Float,
+    val bottom: Float,
+    val warningSeconds: Float,
+) {
+    init {
+        require(Playfield.TOP <= top && top < bottom && bottom <= Playfield.BOTTOM) { "A sweep must cross the sky: $top to $bottom" }
+        require(warningSeconds >= BossFight.MIN_WARNING) { "A sweep needs at least ${BossFight.MIN_WARNING} s of warning" }
+    }
+}
+
+/**
+ * Once a bird's health falls to [health], it fights with [tuning], first leaving
+ * on its [retreat] if it has one. A retreat at the bird's enrage health follows
+ * its roar; any other retreat starts with a cry.
+ */
+internal class BossPhase(
+    val health: Int,
+    val tuning: BossTuning,
+    val retreat: Retreat? = null,
 )
 
 /**
@@ -80,6 +132,116 @@ public enum class CalmBoss(
     ),
 }
 
+private val STORM_CROW_TUNING =
+    BossTuning(
+        2.1f,
+        0.8f,
+        640f,
+        2,
+        105f,
+        listOf(
+            listOf(BossMove.SWOOP),
+            listOf(BossMove.BLAST),
+            listOf(BossMove.VOLLEY),
+        ),
+        hitTightness = 0.8f,
+    )
+
+private val STORM_CROW_GAUNTLET =
+    listOf(
+        LevelWall(320f, 350f),
+        LevelWall(650f, 340f, movement = WallMovement.DriftThroughCut(20f)),
+        LevelWall(980f, 365f, movement = WallMovement.DriftThroughCut(22f)),
+    )
+
+private val NIGHTJAR_HUNT =
+    BossTuning(
+        1.6f,
+        0.75f,
+        660f,
+        2,
+        90f,
+        listOf(
+            listOf(BossMove.SWOOP, BossMove.BLAST),
+            listOf(BossMove.BLAST, BossMove.VOLLEY),
+            listOf(BossMove.SWOOP, BossMove.VOLLEY),
+        ),
+        hitTightness = 0.65f,
+        raisesWind = true,
+        volleyGap = 140f,
+    )
+
+private val NIGHTJAR_MOONLESS =
+    BossTuning(
+        1.2f,
+        0.75f,
+        700f,
+        3,
+        110f,
+        listOf(
+            listOf(BossMove.SWOOP, BossMove.BLAST, BossMove.BLAST),
+            listOf(BossMove.BLAST, BossMove.VOLLEY),
+            listOf(BossMove.SWOOP, BossMove.BLAST, BossMove.VOLLEY),
+        ),
+        // The moonless night is still: no drafts, only the bird.
+        hitTightness = 0.65f,
+        volleyGap = 136f,
+    )
+
+private val NIGHTJAR_ENRAGED =
+    BossTuning(
+        1.2f,
+        0.75f,
+        700f,
+        3,
+        110f,
+        // Each threat follows the last instead of stacking on it: a dive never follows shots within a
+        // combo, and a volley never charges while its own combo's blasts are still flying.
+        listOf(
+            listOf(BossMove.SWOOP, BossMove.VOLLEY),
+            listOf(BossMove.SWOOP, BossMove.BLAST),
+            listOf(BossMove.VOLLEY, BossMove.BLAST),
+        ),
+        hitTightness = 0.65f,
+        volleyGap = 136f,
+    )
+
+/** The Nightjar's first retreat: a draft into closing doorways, then a draft into a smaller one. */
+private val MOONLESS_STAIR =
+    Retreat(
+        listOf(
+            LevelWall(440f, 300f, wind = -1, closing = WallClosing(), windRecovery = 200f),
+            LevelWall(760f, 400f, movement = WallMovement.DriftThroughCut(28f), closing = WallClosing()),
+            LevelWall(1080f, 330f, closing = WallClosing(rate = 30f)),
+            LevelWall(1640f, 360f, wind = 1, openingHeight = 170f, windRecovery = 250f),
+        ),
+        openingHeight = 200f,
+        maxBaseSpeed = 145f,
+    )
+
+/** The Nightjar's second retreat: moving, closing and drifting doorways, ending on a wide one. */
+private val EYE_OF_THE_NIGHT =
+    Retreat(
+        listOf(
+            LevelWall(320f, 350f, movement = WallMovement.DriftThroughCut(30f), closing = WallClosing()),
+            LevelWall(640f, 300f, closing = WallClosing(floor = 130f)),
+            LevelWall(960f, 400f, movement = WallMovement.DriftUntilCut(50f), closing = WallClosing(rate = 35f)),
+            LevelWall(1280f, 330f, movement = WallMovement.DriftThroughCut(30f), openingHeight = 160f),
+            LevelWall(1600f, 360f, openingHeight = 210f),
+        ),
+        openingHeight = 190f,
+        maxBaseSpeed = 150f,
+        // Any spot in one pass's clear sky can reach the next in its warning; the climbs get the longest.
+        sweeps =
+            listOf(
+                SweepPass(58f, 400f, 1.1f),
+                SweepPass(460f, 660f, 1.25f),
+                SweepPass(200f, 460f, 1.1f),
+                SweepPass(440f, 660f, 1.4f),
+                SweepPass(258f, 660f, 1.4f),
+            ),
+    )
+
 /** Birds that become enraged when their health falls to [enrageAt]. */
 public enum class EnrageableBoss(
     override val id: String,
@@ -89,7 +251,8 @@ public enum class EnrageableBoss(
     override val scale: Float,
     internal val enrageAt: Int,
     internal val tuning: BossTuning,
-    internal val gauntlet: List<LevelWall> = emptyList(),
+    /** What changes as the bird's health falls, from its highest threshold down. */
+    internal val phases: List<BossPhase> = emptyList(),
 ) : BossKind {
     KESTREL(
         id = "kestrel",
@@ -139,28 +302,64 @@ public enum class EnrageableBoss(
         health = 7,
         scale = 1.15f,
         enrageAt = 4,
+        tuning = STORM_CROW_TUNING,
+        phases = listOf(BossPhase(4, STORM_CROW_TUNING, Retreat(STORM_CROW_GAUNTLET))),
+    ),
+
+    /** Small and quick, with the tightest hitbox for how far it bobs: shoot as its bob turns. */
+    SHRIKE(
+        id = "shrike",
+        rank = 4,
+        title = "Shrike",
+        health = 6,
+        scale = 0.8f,
+        enrageAt = 2,
         tuning =
             BossTuning(
-                2.1f,
-                0.8f,
-                640f,
-                2,
-                105f,
+                1.8f,
+                0.7f,
+                720f,
+                3,
+                120f,
+                // A dive never follows a volley, and a lone blast greets a moth coming out of the dives.
                 listOf(
                     listOf(BossMove.SWOOP),
-                    listOf(BossMove.BLAST),
+                    listOf(BossMove.BLAST, BossMove.BLAST),
                     listOf(BossMove.VOLLEY),
+                    listOf(BossMove.SWOOP, BossMove.BLAST),
                 ),
                 hitTightness = 0.8f,
+                volleyGap = 128f,
+                enragedVolleyGap = 110f,
             ),
-        gauntlet =
+    ),
+
+    /**
+     * The last bird of the night, and the biggest. It hunts calmly and stirs up
+     * drafts, retreats at 7 HP and returns with longer combos, then roars at 4 HP,
+     * retreats again and returns enraged.
+     */
+    NIGHTJAR(
+        id = "nightjar",
+        rank = 5,
+        title = "Nightjar",
+        health = 10,
+        scale = 1.5f,
+        enrageAt = 4,
+        tuning = NIGHTJAR_HUNT,
+        phases =
             listOf(
-                LevelWall(320f, 350f),
-                LevelWall(650f, 340f, movement = WallMovement.DriftThroughCut(20f)),
-                LevelWall(980f, 365f, movement = WallMovement.DriftThroughCut(22f)),
+                BossPhase(7, NIGHTJAR_MOONLESS, MOONLESS_STAIR),
+                BossPhase(4, NIGHTJAR_ENRAGED, EYE_OF_THE_NIGHT),
             ),
     ),
     ;
+
+    /** The health at which each of the bird's later phases begins, highest first. */
+    public val phaseHealths: List<Int> get() = phases.map { it.health }
+
+    /** Every retreat the bird makes, in the order it makes them. */
+    internal val retreats: List<Retreat> get() = phases.mapNotNull { it.retreat }
 
     public companion object {
         /** The enrageable bird with this [id], or null if no bird with that id can be enraged. */
@@ -180,6 +379,12 @@ public enum class BossState {
     RETREAT,
     GAUNTLET,
     RECOVER,
+
+    /** A sweep's band is showing where the bird is about to tear across. */
+    SWEEP_WARNING,
+
+    /** The bird is tearing across the sky, and its wake fills the band. */
+    SWEEP,
 }
 
 /** What a bird did during one [BossFight.update], for the core to act on. */
@@ -298,6 +503,9 @@ internal class BossFight(
         const val FOLLOW_UP_VOLLEY_SHIFT = 120f
         const val VOLLEY_GAP = 150f
         const val ENRAGED_VOLLEY_GAP = 126f
+
+        /** The narrowest volley opening a bird may leave: about four moths tall. */
+        const val MIN_VOLLEY_GAP = 96f
         const val ENRAGE_SECONDS = 1.2f
         const val GAUNTLET_MAX_BASE_SPEED = 135f
         const val GAUNTLET_OPENING_HEIGHT = 232f
@@ -306,27 +514,57 @@ internal class BossFight(
         const val MIN_WARNING = 0.6f
         const val HEARTBEAT_SECONDS = 0.7f
         const val VOLLEY_FAN_SECONDS = 0.25f
+        const val SWEEP_SPEED = 950f
+
+        /** How far the wake of a sweep trails behind the bird. */
+        const val SWEEP_WAKE = 150f
 
         /** The beak's position relative to the bird's center, before scaling. */
         const val BEAK_X = -42f
         const val BEAK_Y = -3f
     }
 
-    private val tuning =
+    private val startingTuning =
         when (kind) {
             is CalmBoss -> kind.tuning
             is EnrageableBoss -> kind.tuning
         }
 
+    /** How the bird fights now; a new phase can change it. */
+    private var tuning = startingTuning
+
     /** The health at which this bird becomes enraged, or null if it never does. */
     private val enrageAt = (kind as? EnrageableBoss)?.enrageAt
-    val gauntlet = (kind as? EnrageableBoss)?.gauntlet.orEmpty()
+    private val phases = (kind as? EnrageableBoss)?.phases.orEmpty()
+
+    init {
+        val thresholds = phases.map { it.health }
+        require(thresholds.zipWithNext().all { (a, b) -> a > b } && thresholds.all { it in 1 until kind.health }) {
+            "${kind.id}'s phases must start below its full health, from the highest threshold down: $thresholds"
+        }
+    }
+
+    /** How many of its phases the bird has reached, from 0 for its opening one. */
+    var phase = 0
+        private set
+
+    /** The retreat the bird is making, from its warning until it flies back in. */
+    var retreat: Retreat? = null
+        private set
+
+    /** The pass being warned of or flown, while the bird sweeps on its way back from a retreat. */
+    var sweep: SweepPass? = null
+        private set
+    private var sweepsLeft = ArrayDeque<SweepPass>()
+
+    /** True while the bird warns of or tears through its sweeps. */
+    val sweeping: Boolean get() = state == BossState.SWEEP_WARNING || state == BossState.SWEEP
 
     /** The retreat warning, wall run and recovery all use the moth's clock. */
     val inIntermission: Boolean
         get() =
             state == BossState.RETREAT || state == BossState.GAUNTLET || state == BossState.RECOVER ||
-                (state == BossState.ENRAGE && gauntlet.isNotEmpty())
+                (state == BossState.ENRAGE && retreat != null)
 
     fun finishGauntlet() {
         check(state == BossState.GAUNTLET)
@@ -334,7 +572,7 @@ internal class BossFight(
     }
 
     val radius: Float = BASE_RADIUS * kind.scale
-    val hitRadius: Float = BASE_HIT_RADIUS * kind.scale * tuning.hitTightness
+    val hitRadius: Float = BASE_HIT_RADIUS * kind.scale * startingTuning.hitTightness
 
     var x = OFFSCREEN_X
         private set
@@ -401,7 +639,7 @@ internal class BossFight(
     val chargeProgress: Float get() = if (state == BossState.CHARGE) (stateTime / chargeSeconds).coerceIn(0f, 1f) else 0f
 
     fun hittable(): Boolean =
-        state != BossState.SWOOP && !defeated && state != BossState.ENRAGE && !inIntermission &&
+        state != BossState.SWOOP && !defeated && state != BossState.ENRAGE && !inIntermission && !sweeping &&
             x <= Playfield.WIDTH - 12f
 
     fun aligned(pulseY: Float): Boolean = abs(pulseY - y) <= hitRadius
@@ -411,21 +649,32 @@ internal class BossFight(
         if (!hittable() || !aligned(pulseY)) return null
         health--
         hitFlash = HIT_FLASH
+        if (health <= 0) {
+            enter(BossState.DEFEATED)
+            fallSpeed = -140f
+            charging = null
+            shotList.clear()
+            return GameEvent.BOSS_DOWN
+        }
+        val reached = phases.getOrNull(phase)?.takeIf { health <= it.health }
+        if (reached != null) beginPhase(reached)
         return when {
-            health <= 0 -> {
-                enter(BossState.DEFEATED)
-                fallSpeed = -140f
-                charging = null
-                shotList.clear()
-                GameEvent.BOSS_DOWN
-            }
             !enraged && enrageAt != null && health <= enrageAt -> {
                 enraged = true
                 charging = null
                 queued.clear()
-                if (gauntlet.isNotEmpty()) shotList.clear()
+                if (retreat != null) shotList.clear()
                 enter(BossState.ENRAGE)
                 GameEvent.BOSS_ENRAGE
+            }
+            reached?.retreat != null -> {
+                // A calm bird cries and leaves at once, taking its attacks with it.
+                charging = null
+                queued.clear()
+                shotList.clear()
+                stepEvents += GameEvent.BOSS_CRY
+                enter(BossState.RETREAT)
+                GameEvent.BOSS_HIT
             }
             else -> {
                 // A hit while charging knocks the attack, and the rest of the combo, out of a calm
@@ -451,11 +700,27 @@ internal class BossFight(
         return PulseResult.Hit(x, pulseY, event)
     }
 
-    /** Play-testing aid: starts the fight already enraged, at the health where enrage begins. */
+    /** Play-testing aid: starts the fight already enraged, at the health where enrage begins, skipping any retreats. */
     fun provoke() {
         if (enrageAt == null || defeated) return
         health = enrageAt
         enraged = true
+        while (phase < phases.size && phases[phase].health >= health) {
+            val skipped = phases[phase++]
+            if (skipped.tuning !== tuning) useTuning(skipped.tuning)
+        }
+    }
+
+    private fun beginPhase(next: BossPhase) {
+        phase++
+        retreat = next.retreat
+        if (next.tuning !== tuning) useTuning(next.tuning)
+    }
+
+    private fun useTuning(next: BossTuning) {
+        tuning = next
+        comboIndex = 0
+        swoopsLeft = next.swoopsPerCycle
     }
 
     fun touches(
@@ -464,6 +729,12 @@ internal class BossFight(
         mothRadius: Float,
     ): Boolean {
         if (defeated) return false
+        if (state == BossState.SWEEP) {
+            // The wake trails behind the bird across the whole band.
+            val band = checkNotNull(sweep)
+            val reached = mothX + mothRadius > x - radius && mothX - mothRadius < x + SWEEP_WAKE
+            return reached && mothY + mothRadius > band.top && mothY - mothRadius < band.bottom
+        }
         return overlaps(x, y, radius - 4f, mothX, mothY, mothRadius)
     }
 
@@ -475,7 +746,7 @@ internal class BossFight(
 
     /** The heights of a volley's air blasts, leaving one opening around [gap]. */
     fun volleyHeights(gap: Float = volleyGap): List<Float> {
-        val half = (if (enraged) ENRAGED_VOLLEY_GAP else VOLLEY_GAP) / 2f
+        val half = (if (enraged) tuning.enragedVolleyGap else tuning.volleyGap) / 2f
         val heights = mutableListOf<Float>()
         var height = Playfield.TOP + SHOT_RADIUS
         while (height <= Playfield.BOTTOM - SHOT_RADIUS) {
@@ -510,7 +781,7 @@ internal class BossFight(
             }
         }
         // The roar and the fall play out in real time; everything else follows the bird's tempo.
-        val step = if (state == BossState.ENRAGE || defeated || inIntermission) dt else dt * tempo
+        val step = if (state == BossState.ENRAGE || defeated || inIntermission || sweeping) dt else dt * tempo
         stateTime += step
         bobPhase += step * 1.7f
         shotList.forEach { it.advance(step) }
@@ -555,7 +826,7 @@ internal class BossFight(
             BossState.ENRAGE -> {
                 ease(HOME_Y, step, 3f)
                 if (stateTime >= ENRAGE_SECONDS) {
-                    enter(if (gauntlet.isEmpty()) BossState.HOVER else BossState.RETREAT)
+                    enter(if (retreat == null) BossState.HOVER else BossState.RETREAT)
                 }
             }
             BossState.RETREAT -> {
@@ -565,7 +836,26 @@ internal class BossFight(
             }
             BossState.GAUNTLET -> Unit
             BossState.RECOVER -> {
-                if (stateTime >= GAUNTLET_RECOVERY_SECONDS) enter(BossState.ENTER)
+                if (stateTime >= GAUNTLET_RECOVERY_SECONDS) {
+                    sweepsLeft = ArrayDeque(checkNotNull(retreat).sweeps)
+                    retreat = null
+                    nextSweep()
+                }
+            }
+            BossState.SWEEP_WARNING -> {
+                val band = checkNotNull(sweep)
+                y = (band.top + band.bottom) / 2f
+                if (stateTime >= band.warningSeconds) {
+                    stepEvents += GameEvent.BOSS_SWEEP
+                    enter(BossState.SWEEP)
+                }
+            }
+            BossState.SWEEP -> {
+                x -= SWEEP_SPEED * step
+                if (x + SWEEP_WAKE < -radius) {
+                    x = OFFSCREEN_X
+                    nextSweep()
+                }
             }
             BossState.DEFEATED -> {
                 fallSpeed += 620f * step
@@ -677,6 +967,17 @@ internal class BossFight(
             charge(move, if (move == BossMove.VOLLEY) VOLLEY_CHARGE else FOLLOW_UP_CHARGE)
         } else {
             nextMove(mothY, draft)
+        }
+    }
+
+    /** Warns of the next sweep, or flies the bird back in once the last has passed. */
+    private fun nextSweep() {
+        sweep = sweepsLeft.removeFirstOrNull()
+        if (sweep == null) {
+            enter(BossState.ENTER)
+        } else {
+            stepEvents += GameEvent.BOSS_CRY
+            enter(BossState.SWEEP_WARNING)
         }
     }
 

@@ -20,6 +20,9 @@ public enum class GameEvent {
     BOSS_FIRE,
     BOSS_ENRAGE,
     BOSS_PULSE,
+
+    /** A bird has roared and begun a sweep across the sky. */
+    BOSS_SWEEP,
 }
 
 /** Whole simulation ticks and the time left after those ticks are accounted for. */
@@ -124,6 +127,9 @@ public class GameCore internal constructor(
                         openingVelocity = it.openingVelocity,
                         openAge = it.openAge,
                         missAge = it.missAge,
+                        closingRate = it.closing?.rate,
+                        closingFloor = it.closing?.floor,
+                        shrinking = it.shrinking,
                     )
                 },
             gusts = world.gusts.map { GustView(it.x, it.width, it.direction, it.strength) },
@@ -151,6 +157,9 @@ public class GameCore internal constructor(
             volleyGap = volleyGap,
             volleyHeights = if (charging == BossMove.VOLLEY) volleyHeights() else emptyList(),
             shots = shots.map { BossShotView(it.x, it.y, it.vx * shotTimeScale, it.vy * shotTimeScale, it.radius, it.laneY) },
+            phase = phase,
+            stateTime = stateTime,
+            sweep = sweep,
         )
     }
 

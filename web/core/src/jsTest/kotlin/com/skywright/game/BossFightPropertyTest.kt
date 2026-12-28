@@ -5,6 +5,7 @@ import kotlin.math.hypot
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,6 +28,69 @@ class BossFightPropertyTest {
                 assertEquals(health - 1, boss.health, "Each blow costs one health")
             }
             assertEquals(expectedBlows(fight.kind), blows)
+        }
+    }
+
+    @Test fun aVolleyLeavesEachBirdsOpeningClearAndNoWiderThanItsSpacingAllows() {
+        checkProperty(
+            seed = 167,
+            cases = 200,
+            generate = { random ->
+                val kind = BossKind.entries.random(random)
+                val enraged = kind is EnrageableBoss && random.nextBoolean()
+                val gap = random.nextInt((Playfield.TOP + 100f).toInt(), (Playfield.BOTTOM - 100f).toInt() + 1).toFloat()
+                Triple(kind, enraged, gap)
+            },
+        ) { (kind, enraged, gap) ->
+            val boss = BossFight(kind)
+            if (enraged) boss.provoke()
+            val tuning =
+                when (kind) {
+                    is CalmBoss -> kind.tuning
+                    is EnrageableBoss -> kind.tuning
+                }
+            val half = (if (enraged) tuning.enragedVolleyGap else tuning.volleyGap) / 2f
+            val heights = boss.volleyHeights(gap)
+            val above = heights.filter { it < gap }.maxOrNull()
+            val below = heights.filter { it > gap }.minOrNull()
+
+            // The whole opening is clear of every blast's edge...
+            assertTrue(heights.all { abs(it - gap) - BossFight.SHOT_RADIUS >= half }, "$heights around $gap")
+            // ...and the nearest blasts on each side sit within one lane of it, so the bird's gap decides the opening.
+            above?.let { assertTrue(gap - it - BossFight.SHOT_RADIUS <= half + BossFight.VOLLEY_SPACING, "above at $it") }
+            below?.let { assertTrue(it - gap - BossFight.SHOT_RADIUS <= half + BossFight.VOLLEY_SPACING, "below at $it") }
+            assertTrue(2f * half > 2f * Moth.RADIUS * 3f, "A ${2f * half} opening leaves the moth room to move")
+        }
+    }
+
+    @Test fun phasesBeginAtTheirHealthAndOnlyTheEnrageRoars() {
+        val phased = EnrageableBoss.entries.filter { it.phases.isNotEmpty() }
+        checkProperty(seed = 197, cases = 40, generate = { randomFight(it).copy(kind = phased.random(it), provoked = false) }) { fight ->
+            val kind = fight.kind as EnrageableBoss
+            val boss = BossFight(kind)
+            val random = Random(fight.flightSeed)
+            while (!boss.defeated) {
+                repeat(random.nextInt(0, 90)) { boss.update(step, fight.mothY) }
+                boss.flyUntilHittable(fight.mothY)
+                val event = assertNotNull(boss.strike(boss.y))
+                if (boss.defeated) break
+                assertEquals(kind.phases.count { boss.health <= it.health }, boss.phase, "Phases reached at ${boss.health} HP")
+                val retreat = kind.phases.firstOrNull { it.health == boss.health }?.retreat
+                when {
+                    boss.health == kind.enrageAt -> {
+                        assertEquals(GameEvent.BOSS_ENRAGE, event)
+                        assertEquals(BossState.ENRAGE, boss.state)
+                    }
+                    retreat != null -> {
+                        assertEquals(GameEvent.BOSS_HIT, event)
+                        assertEquals(BossState.RETREAT, boss.state, "A calm retreat leaves at once")
+                        assertFalse(boss.enraged)
+                        assertTrue(boss.shots.isEmpty(), "A retreating bird takes its blasts with it")
+                    }
+                    else -> assertEquals(GameEvent.BOSS_HIT, event)
+                }
+                if (retreat != null) assertEquals(retreat, boss.retreat)
+            }
         }
     }
 
@@ -71,12 +135,13 @@ class BossFightPropertyTest {
         }
     }
 
-    @Test fun onlyACalmNightRavenRaisesDrafts() {
+    @Test fun onlyCalmBirdsThatStirTheWindRaiseDrafts() {
+        val windy = setOf(EnrageableBoss.NIGHT_RAVEN, EnrageableBoss.NIGHTJAR)
         checkProperty(seed = 173, cases = 40, generate = ::randomFight) { fight ->
             val boss = BossFight(fight.kind)
             if (fight.provoked) boss.provoke()
             val raised = List(1_800) { boss.update(step, fight.mothY) }.count { it.raisesDraft }
-            if (fight.kind == EnrageableBoss.NIGHT_RAVEN && !fight.provoked) {
+            if (fight.kind in windy && !fight.provoked) {
                 assertTrue(raised > 0)
             } else {
                 assertEquals(0, raised)
@@ -84,21 +149,24 @@ class BossFightPropertyTest {
         }
     }
 
-    @Test fun onlyStormCrowOpensAGauntletAndOnlyOnce() {
+    @Test fun eachRetreatOpensItsGauntletOnceAndInOrder() {
         checkProperty(seed = 179, cases = 40, generate = ::randomFight) { fight ->
             val boss = BossFight(fight.kind)
-            val opened = mutableListOf<BossState>()
+            val opened = mutableListOf<Retreat?>()
             var ticks = 0
             while (!boss.defeated) {
                 if (ticks++ > 60_000) fail("${fight.kind.id} never fell, ended in ${boss.state}")
                 val stepped = boss.update(step, fight.mothY)
-                if (stepped.opensGauntlet) opened += boss.state
+                if (stepped.opensGauntlet) {
+                    assertEquals(BossState.GAUNTLET, boss.state)
+                    assertFalse(boss.hittable(), "A bird away on a retreat can't be hit")
+                    opened += boss.retreat
+                }
                 // Stay a while, so a gauntlet reported on every tick in it would show up here.
                 if (boss.state == BossState.GAUNTLET && boss.stateTime >= 0.5f) boss.finishGauntlet()
                 if (boss.hittable()) boss.strike(boss.y)
             }
-            val expected = if (fight.kind == EnrageableBoss.STORM_CROW) listOf(BossState.GAUNTLET) else emptyList()
-            assertEquals(expected, opened)
+            assertEquals<List<Retreat?>>((fight.kind as? EnrageableBoss)?.retreats.orEmpty(), opened)
         }
     }
 

@@ -79,6 +79,12 @@ public data class WallView(
     val openingVelocity: Float?,
     val openAge: Float,
     val missAge: Float,
+    /** How fast the doorway closes once cut, in units of height per second, or null if it never closes. */
+    val closingRate: Float? = null,
+    /** The height a closing doorway stops at, or null if it never closes. */
+    val closingFloor: Float? = null,
+    /** True while a cut doorway is still closing toward [closingFloor]. */
+    val shrinking: Boolean = false,
 ) {
     val width: Float get() = Wall.WIDTH
 }
@@ -115,7 +121,22 @@ public data class BossView(
     val volleyGap: Float,
     val volleyHeights: List<Float>,
     val shots: List<BossShotView>,
+    /** How many of its later phases the bird has reached, from 0. */
+    val phase: Int = 0,
+    /** Seconds in the current state, on the bird's own clock. */
+    val stateTime: Float = 0f,
+    /** The band of the sweep being warned of or flown, if any. */
+    val sweep: SweepPass? = null,
 ) {
+    /** 0 when a sweep's warning starts, 1 when the bird tears across. */
+    val sweepWarning: Float
+        get() =
+            when (state) {
+                BossState.SWEEP_WARNING -> (stateTime / checkNotNull(sweep).warningSeconds).coerceIn(0f, 1f)
+                BossState.SWEEP -> 1f
+                else -> 0f
+            }
+
     val damage: Int get() = kind.health - health
     val defeated: Boolean get() = state == BossState.DEFEATED
 
@@ -124,6 +145,9 @@ public data class BossView(
         public const val BEAK_X: Float = BossFight.BEAK_X
         public const val BEAK_Y: Float = BossFight.BEAK_Y
         public const val HEARTBEAT_SECONDS: Float = BossFight.HEARTBEAT_SECONDS
+
+        /** How far a sweep's wake trails behind the bird. */
+        public const val SWEEP_WAKE: Float = BossFight.SWEEP_WAKE
     }
 }
 

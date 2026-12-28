@@ -545,7 +545,7 @@ class GameCoreTest {
         assertEquals(
             listOf(
                 "Wall(x=200, gapCenter=null, scored=false, openAge=0, baseCenter=300, " +
-                    "weakHalfHeight=80, openingHeight=164, missAge=0, driftAmplitude=20, driftPhase=1)",
+                    "weakHalfHeight=80, openingHeight=164, missAge=0, driftAmplitude=20, driftPhase=1, closing=null)",
                 "Pulse(target=BossFight(kind=owl, state=ENTER, health=3), x=100, y=300)",
                 "Spark(x=1, y=2, vx=3, vy=4, life=0.5, warm=true)",
                 "WindGust(x=10, width=112, direction=-1, strength=1, dispersing=false)",
@@ -560,7 +560,10 @@ class GameCoreTest {
     }
 
     @Test fun bossRushFightsEveryBirdInOrderAgainstTheClock() {
-        assertMostSeedsClear("Boss rush", atLeast = 17) { seed -> guidedBossRush(seed) }
+        // Every bird on one life. The pilot clears the first five birds on about 16 seeds in 20. It then
+        // beats the Nightjar on about two of every three runs that reach it, after five birds' worth of
+        // chances to arrive out of position, which takes the rush to about 11.
+        assertMostSeedsClear("Boss rush", atLeast = 11) { seed -> guidedBossRush(seed) }
     }
 
     @Test fun bossRushKeepsItsOpeningTimerPerFlight() {
@@ -595,7 +598,7 @@ class GameCoreTest {
         val order = mutableListOf<BossKind>()
         var failureState: String? = null
         val trace = ArrayDeque<String>()
-        repeat(12_000) { frame ->
+        repeat(24_000) { frame ->
             if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
                 val before = world.flightTime
@@ -761,7 +764,7 @@ class GameCoreTest {
     }
 
     @Test fun worldFourTeachesMotionAndDraftsBeforeCombiningThem() {
-        val levels = Campaign.chapters.last().levels
+        val levels = Campaign.chapters.single { it.number == 4 }.levels
         val first = levels.first()
         assertIs<WallMovement.DriftThroughCut>(first.walls.first().movement)
         assertTrue(first.walls.any { it.movement == WallMovement.Stationary })
@@ -870,6 +873,62 @@ class GameCoreTest {
         assertFalse(GameEvent.BOSS_ENRAGE in lastBlows)
     }
 
+    @Test fun theNightjarRetreatsTwiceThroughItsOwnGauntletsBeforeItFalls() {
+        val level = checkNotNull(Campaign.level("6-5"))
+        val game = GameCore(GameMode.Level(level), invincible = true)
+        val world = game.world
+        val step = 1f / 60f
+        game.start()
+        repeat(3_000) { if (world.boss == null) game.update(step) }
+        val boss = assertNotNull(world.boss)
+        assertEquals(EnrageableBoss.NIGHTJAR, boss.kind)
+
+        fun advanceUntil(state: BossState) {
+            repeat(3_000) {
+                if (boss.state == state) return
+                game.update(step)
+            }
+            error("Expected $state but reached ${boss.state}")
+        }
+
+        fun strikeWhenHittable() {
+            repeat(3_000) {
+                if (boss.hittable()) return assertNotNull(boss.strike(boss.y)).let { }
+                game.update(step)
+            }
+            error("${boss.state} never became hittable")
+        }
+
+        for ((index, retreat) in EnrageableBoss.NIGHTJAR.retreats.withIndex()) {
+            repeat(3) { strikeWhenHittable() }
+            advanceUntil(BossState.GAUNTLET)
+            val gauntlet = world.walls.takeLast(retreat.walls.size)
+            assertEquals(retreat.walls.map { it.x }, gauntlet.map { it.x }, "Gauntlet ${index + 1}'s walls fly in")
+            assertEquals(retreat.walls.map { it.openingHeight ?: retreat.openingHeight }, gauntlet.map { it.openingHeight })
+            assertEquals(minOf(level.speed, retreat.maxBaseSpeed), game.wallSpeed())
+            assertEquals(index == 1, boss.enraged, "Only the second retreat follows the roar")
+            advanceUntil(BossState.RECOVER)
+            game.takeEvents()
+            var warningShown = 0f
+            repeat(3_000) {
+                if (boss.state == BossState.HOVER) return@repeat
+                game.update(step)
+                val view = assertNotNull(game.frame().boss)
+                if (view.state == BossState.SWEEP_WARNING) warningShown = maxOf(warningShown, view.sweepWarning)
+                if (view.state == BossState.SWEEP) assertEquals(1f, view.sweepWarning)
+                if (view.state != BossState.SWEEP_WARNING && view.state != BossState.SWEEP) assertEquals(0f, view.sweepWarning)
+            }
+            assertEquals(BossState.HOVER, boss.state)
+            assertEquals(retreat.sweeps.size, game.takeEvents().count { it == GameEvent.BOSS_SWEEP }, "Sweeps after gauntlet ${index + 1}")
+            if (retreat.sweeps.isNotEmpty()) assertTrue(warningShown > 0.9f, "Each warning fills before its pass")
+            assertEquals(null, boss.retreat)
+            assertEquals(level.wallCount, world.score, "Gauntlet walls earn nothing")
+        }
+        assertTrue(boss.enraged)
+        repeat(4) { strikeWhenHittable() }
+        assertTrue(boss.defeated)
+    }
+
     @Test fun everyLevelCanBeClearedThroughItsFinalWall() {
         // Only the Night Raven's drafts depend on the seed, so the other levels clear every seed or none.
         for (level in Campaign.levels) {
@@ -890,7 +949,7 @@ class GameCoreTest {
         var failureState: String? = null
         var bossArrivedAtScore: Int? = null
         val trace = ArrayDeque<String>()
-        repeat(6_000) { frame ->
+        repeat(9_000) { frame ->
             if (world.phase == GamePhase.PLAYING) {
                 heldFrames = pilot.guide(game, frame, heldFrames)
                 game.update(1f / 60f)

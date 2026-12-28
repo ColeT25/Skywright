@@ -27,7 +27,7 @@ On `localhost` and `127.0.0.1` only, these URL shortcuts speed up play-testing:
 
 - `?unlock` unlocks every level for this visit.
 - `?level=2-5` starts chapter 2, level 5 directly.
-- `?boss` starts Endless with the next boss already flying in. `?boss=kestrel`, `?boss=raven`, or `?boss=crow` picks the bird.
+- `?boss` starts Endless with the next boss already flying in. `?boss=kestrel`, `?boss=raven`, `?boss=crow`, `?boss=shrike`, or `?boss=nightjar` picks the bird.
 - `?rush` starts a boss rush.
 - `?god` makes the moth unable to crash, so you can watch a boss's full pattern. It combines with the others, as in `?god&boss=raven`.
 - `?enraged` starts the `?boss` bird already enraged, as in `?boss=raven&enraged`.
@@ -36,6 +36,14 @@ Try Stormfront at `http://localhost:8000/?level=4-1` or with
 `node web/build/agent/skywright.js new 4-1`. Follow the cyan chevron on a cut
 edge to see which way the opening is moving. For the chapter layout and
 Storm Crow's retreat, see [World 4](docs/WORLD_4_PREVIEW.md).
+
+Try Narrows at `http://localhost:8000/?level=5-1`. An amber band marks a wall
+whose doorway closes after the cut. For the chapter layout and the Shrike,
+see [World 5](docs/WORLD_5_PREVIEW.md).
+
+Try Nightfall at `http://localhost:8000/?level=6-1`, or go straight to the
+final fight with `?level=6-5`. For the chapter layout and the Nightjar's three
+phases, see [World 6](docs/WORLD_6_PREVIEW.md).
 
 On Windows, the build skips storing the npm lock file because Kotlin writes Windows path separators into it; CI builds on Linux.
 
@@ -65,22 +73,25 @@ The session file records the flight, seed, final tick, and the presses and relea
 
 Choose **Tutorial** from the start menu or the loss screen to practice flapping, gliding, and clearing a wall.
 
-- **Levels** has four chapters of five levels: Dusk, Windward, Drift, and Stormfront. Windward leans on drafts, Drift adds moving target bands, and Stormfront adds openings that keep drifting after a cut. Clear a level to unlock the next one. Retrying keeps the same layout.
+- **Levels** has six chapters of five levels: Dusk, Windward, Drift, Stormfront, Narrows, and Nightfall. Windward leans on drafts, Drift adds moving target bands, Stormfront adds openings that keep drifting after a cut, Narrows adds smaller doorways and doorways that close after a cut, and Nightfall asks for all of it at once. Clear a level to unlock the next one. Retrying keeps the same layout.
 - Each chapter ends with a **boss bird**. Glide and release to hit it with an air burst whenever it isn't diving.
   - Before a dive, a red lane flashes at the moth's height; fly out of that lane.
   - Before an air blast, a glowing ball gathers at the bird's beak. The blast flies from the beak toward where the moth is when it fires. Hitting a calm bird while it charges cancels the attack.
   - Before a volley, faint lanes show a wall of blasts with one opening, marked by a cyan ring. Fly to the opening. If a draft is pushing you, the opening is always in the direction it pushes.
   - The large **Grey Owl** is slow and easy to hit, but its dive lane is wide. The small **Kestrel** is fast and dives twice. The **Night Raven** dives, fires volleys and blasts, and stirs up drafts.
   - The Night Raven is large but dives even faster than the Kestrel, has a tighter hitbox, and chains its attacks without hovering in between.
-  - At low health (the Kestrel's last hit, the Raven's last two), a bird becomes **enraged**. It pauses and roars, the sky turns red and pulses with a heartbeat, the world scrolls faster, and the roar blows away any drafts; an enraged bird raises no new ones. From then on everything the bird does runs 30% faster, though every warning still lasts at least 0.6 seconds, and it fires each blast or volley twice. Hits no longer cancel its charges; a hard ring around the charging ball shows this.
+  - At low health (the Kestrel's last hit, the Raven's and Shrike's last two, the Nightjar's last four), a bird becomes **enraged**. It pauses and roars, the sky turns red and pulses with a heartbeat, the world scrolls faster, and the roar blows away any drafts; an enraged bird raises no new ones. From then on everything the bird does runs 30% faster, though every warning still lasts at least 0.6 seconds, and it fires each blast or volley twice. Hits no longer cancel its charges; a hard ring around the charging ball shows this.
   - At four HP, **Storm Crow** roars and retreats. Clear three walls while it is offscreen. After a short recovery, it returns enraged.
-- **Boss rush** appears on the main menu after you defeat Storm Crow. Fight all four birds in a row on one life. Players who already unlocked Rush keep access. Four-bird times have their own record.
+  - The small **Shrike** has the tightest hitbox for how far it bobs, so fire as its bob turns. It dives three times in a row, and its volleys leave narrower openings.
+  - The **Nightjar** is the last and biggest bird, with ten HP over three phases; its health pips are grouped by phase. It hunts with drafts, then at seven HP cries and retreats while you clear a gauntlet. It returns under a moonless, rainy sky, diving three times and firing blasts in pairs, with no drafts. At four HP it roars and retreats again. On its way back it tears across the sky five times from the right: before each pass, a hatched red band shows where its wake will fall, so get clear of it. Then it fights enraged for its last four hits. Lightning never flashes while a warning is showing.
+- **Boss rush** appears on the main menu after you defeat the Nightjar. Fight all six birds in a row on one life. Players who already unlocked Rush keep access. Six-bird times have their own record.
 - **Endless** continues through procedural walls until you crash. Difficulty increases for the first five minutes of active play, then stays at the sunrise pace. Each wall you clear counts toward your Endless best. Drifting bands start appearing after the first minute. Every two to three minutes of flight, a boss arrives; defeating it adds 5 to your score. The dawn clock pauses during boss fights.
 - A quick tap flaps upward without firing. Gravity pulls you back down.
 - Keep a finger down for about a fifth of a second to unfold the moth's wings and glide. The glide slopes downward and gradually speeds up the passing walls. Releasing eases the walls back to the current pace. A dashed line shows where a burst would go and turns cyan when aligned with a glowing band.
 - Release a glide to fire at the moth's height **at release**. The burst targets the nearest visible closed wall. A miss flashes red; a hit cuts a doorway **centered on that wall's target marker**. Only one burst can be in flight, and the gust takes 0.9 seconds to recharge.
 - Releasing when no closed wall is visible or the gust is recharging simply ends the glide. The charge bar shows when another burst is ready.
 - Fly through doorways to score. In Endless, newly generated walls get narrower openings and move faster as dawn approaches.
+- Some walls close after the cut. Their band glows amber with inward chevrons, and once cut, the doorway shrinks evenly until it reaches a set size. Cutting later leaves a taller doorway, but less time to try again after a miss.
 - Marked updrafts and downdrafts push the moth in the direction of their arrows. Crosswinds places them at fixed points. In Endless, wind can spawn after the first 25 seconds and becomes more common toward sunrise.
 - On tall phones, the sky and foreground extend to the edges while the moth, walls, and controls keep their familiar scale. The HUD moves into the extra top space while avoiding display cutouts.
 - A collision ends the current run. Tap the pause icon in the top-right corner to pause. Level unlocks, the Endless best score, and settings stay on the device.

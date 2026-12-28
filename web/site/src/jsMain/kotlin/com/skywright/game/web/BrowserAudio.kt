@@ -3,6 +3,22 @@ package com.skywright.game.web
 import com.skywright.game.GameEvent
 import kotlinx.browser.window
 
+/** The events a boss makes, which a deep-voiced bird plays lower. */
+internal val BOSS_SOUNDS =
+    setOf(
+        GameEvent.BOSS_CRY,
+        GameEvent.BOSS_CHARGE,
+        GameEvent.BOSS_FIRE,
+        GameEvent.BOSS_ENRAGE,
+        GameEvent.BOSS_PULSE,
+        GameEvent.BOSS_HIT,
+        GameEvent.BOSS_DOWN,
+        GameEvent.BOSS_SWEEP,
+    )
+
+/** How much lower a deep-voiced bird sounds: about a fifth down. */
+private const val DEEP_PITCH = 0.8
+
 internal class BrowserAudio {
     private var context: dynamic = null
 
@@ -19,9 +35,18 @@ internal class BrowserAudio {
         }
     }
 
-    fun play(event: GameEvent) {
+    /** Plays [event]; a [deep] bird plays it lower, and its heartbeat rattles like a churr. */
+    fun play(
+        event: GameEvent,
+        deep: Boolean = false,
+    ) {
         val audio = context ?: return
         if (audio.state != "running") return
+        if (deep && event == GameEvent.BOSS_PULSE) {
+            val now = audio.currentTime as Double
+            repeat(4) { beat -> sound(audio, (90 * DEEP_PITCH).toInt(), 0, 0.035, now + beat * 0.045) }
+            return
+        }
         val (low, high, duration) =
             when (event) {
                 GameEvent.FLAP -> Triple(697, 1336, 0.045)
@@ -38,8 +63,27 @@ internal class BrowserAudio {
                 GameEvent.BOSS_FIRE -> Triple(300, 620, 0.140)
                 GameEvent.BOSS_ENRAGE -> Triple(180, 697, 0.500)
                 GameEvent.BOSS_PULSE -> Triple(90, 0, 0.160)
+                GameEvent.BOSS_SWEEP -> Triple(140, 523, 0.450)
             }
+        val pitch = if (deep) DEEP_PITCH else 1.0
+        sound(audio, (low * pitch).toInt(), (high * pitch).toInt(), duration, audio.currentTime as Double)
+    }
+
+    /** A low rumble a moment after a lightning flash. */
+    fun thunder() {
+        val audio = context ?: return
+        if (audio.state != "running") return
         val now = audio.currentTime as Double
+        sound(audio, 55, 82, 0.9, now + 0.25)
+    }
+
+    private fun sound(
+        audio: dynamic,
+        low: Int,
+        high: Int,
+        duration: Double,
+        now: Double,
+    ) {
         val gain = audio.createGain()
         gain.connect(audio.destination)
         gain.gain.setValueAtTime(0.0, now)

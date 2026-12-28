@@ -20,6 +20,9 @@ internal object FlightNames {
     const val ENDLESS = "endless"
     const val RUSH = "rush"
 
+    /** The first and last level codes, as in "1-1 to 4-5". */
+    val levelRange: String get() = "${Campaign.levels.first().code} to ${Campaign.levels.last().code}"
+
     fun of(mode: GameMode.Standard): String =
         when (mode) {
             is GameMode.Level -> mode.level.code
@@ -55,7 +58,7 @@ data class RunSetup(
     ) : this(
         FlightNames.mode(flight)
             ?: throw IllegalArgumentException(
-                "Unknown flight \"$flight\". Use a level code (1-1 to 4-5), \"endless\", or \"rush\".",
+                "Unknown flight \"$flight\". Use a level code (${FlightNames.levelRange}), \"endless\", or \"rush\".",
             ),
         seed,
         turnTicks,

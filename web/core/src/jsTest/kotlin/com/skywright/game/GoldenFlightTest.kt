@@ -17,7 +17,8 @@ import kotlin.test.fail
  * values the game itself never reads (such as the last doorway's height) are
  * left out on purpose, so moving or removing them does not disturb these values.
  * The clocks are left out too: their effects show in what spawns and when bosses
- * arrive, and how they are kept can change without changing play.
+ * arrive, and how they are kept can change without changing play. A closing
+ * doorway's size is hashed in place of the open timer that shrinks it.
  *
  * A failure means gameplay changed. If that was intended, or [TestPilot] was
  * changed, paste the printed values over [EXPECTED].
@@ -32,7 +33,7 @@ class GoldenFlightTest {
     )
 
     private val flights =
-        Campaign.levels.map { level -> Flight("level ${level.code}", 6_000, { GameCore(GameMode.Level(level), 19) }) } +
+        Campaign.levels.map { level -> Flight("level ${level.code}", 9_000, { GameCore(GameMode.Level(level), 19) }) } +
             listOf(
                 Flight("endless", 19_800, { GameCore(seed = 19) }),
                 Flight("endless sunrise 60", 6_000, { GameCore(GameMode.Endless(sunrise = 60), 2) }),
@@ -47,6 +48,12 @@ class GoldenFlightTest {
                     3_000,
                     { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.NIGHT_RAVEN)), 5) },
                 ),
+                Flight(
+                    "endless enraged shrike",
+                    3_000,
+                    { GameCore(GameMode.Endless(opener = OpeningBoss.Enraged(EnrageableBoss.SHRIKE)), 6) },
+                ),
+                Flight("endless nightjar", 3_000, { GameCore(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.NIGHTJAR)), 7) }),
                 Flight("boss rush", 12_000, { GameCore(GameMode.BossRush, 19) }),
                 // The tutorial's three lesson layouts: open sky, a wall to aim at, and an opened wall.
                 Flight("practice open sky", 1_200, { GameCore(GameMode.Practice(emptyList()), 19) }),
@@ -133,6 +140,8 @@ class GoldenFlightTest {
                 walls.forEach {
                     append("|w${it.x},${it.gapCenter},${isPulseTarget(it)},${it.scored},${it.baseCenter}")
                     append(",${it.weakHalfHeight},${it.openingHeight},${it.driftAmplitude},${it.driftPhase}")
+                    // Only closing walls add their doorway's current size, so other flights keep their values.
+                    it.closing?.let { closing -> append(",c${closing.rate},${closing.floor},${it.doorwayHeight}") }
                 }
                 gusts.forEach { append("|g${it.x},${it.width},${it.direction},${it.strength},${it.dispersing}") }
                 pulse?.let { append("|p${it.x},${it.y}") }
@@ -195,6 +204,32 @@ class GoldenFlightTest {
                 "level 4-3" to listOf("e29bb75f", "8c2f52ff", "03db7554@1490:WON"),
                 "level 4-4" to listOf("78b9757d", "ddef6401", "ce39a590@1569:WON"),
                 "level 4-5" to listOf("83038289", "6328998e", "4e8c6176", "f1ef6401@1881:WON"),
+                "level 5-1" to listOf("8ade0e07", "5ec5514c@1195:WON"),
+                "level 5-2" to listOf("e53a1e84", "08411864", "1f30a3e0@1260:WON"),
+                "level 5-3" to listOf("df506b9a", "fe1e7f53", "1591de06@1640:WON"),
+                "level 5-4" to listOf("e06bbbbd", "9594d675", "71fbdce7@1336:WON"),
+                "level 5-5" to listOf("f6fd7d38", "255cacee", "2231d782", "2e6d6916@2228:WON"),
+                "level 6-1" to listOf("587cd655", "af346900", "d6d7b7d0@1447:WON"),
+                "level 6-2" to listOf("c4836ce3", "6dd2d162", "b0f80403@1540:WON"),
+                "level 6-3" to listOf("088954ea", "93092af8", "3bdd9613@1322:WON"),
+                "level 6-4" to listOf("1f26a31c", "704522da", "e2cb8dca", "1f338169@1895:WON"),
+                "level 6-5" to
+                    listOf(
+                        "3204d7d4",
+                        "95c11e3f",
+                        "8fdc34ed",
+                        "52560901",
+                        "d791d9d7",
+                        "7c05998d",
+                        "f6dfd926",
+                        "49850b7f",
+                        "ff5f0314",
+                        "392f7884",
+                        "cb525625",
+                        "d731cc60",
+                        "5d96fa8c",
+                        "e8fbe41c@8293:WON",
+                    ),
                 "endless" to
                     listOf(
                         "0a671dfe",
@@ -249,6 +284,8 @@ class GoldenFlightTest {
                 "endless owl" to listOf("d402e90c", "be2d5bc8", "0cbf7167", "ea961888", "a49536ad", "a49536ad@3000:PLAYING"),
                 "endless enraged kestrel" to listOf("ca84d8ac", "68c562ba", "a0535f5e", "75607bab", "8389f4f4", "8389f4f4@3000:PLAYING"),
                 "endless enraged raven" to listOf("5f0b04fc", "89c89b6e", "5596b285", "0caa27b5@2057:OVER"),
+                "endless enraged shrike" to listOf("79ab8094", "8ddaf25b", "78798ab9", "8821224a", "48f9f8e3", "48f9f8e3@3000:PLAYING"),
+                "endless nightjar" to listOf("c1b61aca", "cbe5a512", "1c3c9473", "e3850929", "2a5eec1b", "2a5eec1b@3000:PLAYING"),
                 "boss rush" to
                     listOf(
                         "1522c182",
@@ -260,7 +297,17 @@ class GoldenFlightTest {
                         "e9769c09",
                         "88d74e8b",
                         "4ca73f42",
-                        "9a083a0b@5472:WON",
+                        "0e45ff37",
+                        "394f97c4",
+                        "bdb93233",
+                        "2a98f9f6",
+                        "ead6555c",
+                        "a2a47a12",
+                        "107ec120",
+                        "6da02351",
+                        "3835d1b4",
+                        "6964ee73",
+                        "79464878@11725:WON",
                     ),
                 "practice open sky" to listOf("61b6f4b0", "13693e9c", "13693e9c@1200:PLAYING"),
                 "practice aim" to listOf("779f9cee", "a16292b3", "a16292b3@1200:PLAYING"),

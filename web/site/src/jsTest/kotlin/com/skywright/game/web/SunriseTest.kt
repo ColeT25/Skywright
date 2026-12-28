@@ -1,9 +1,12 @@
 package com.skywright.game.web
 
+import com.skywright.game.BossState
 import com.skywright.game.Campaign
+import com.skywright.game.EnrageableBoss
 import com.skywright.game.GameCore
 import com.skywright.game.GameMode
 import com.skywright.game.GamePhase
+import com.skywright.game.OpeningBoss
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -56,6 +59,38 @@ class SunriseTest {
 
         assertEquals(384f, Sunrise.sunY(Sunrise.progress(core.frame())), 0.01f)
     }
+
+    @Test fun theFinalFlightHoldsTheNightUntilItsBirdFallsThenDawnBreaks() {
+        val start = GameCore(GameMode.Level(checkNotNull(Campaign.level("6-5"))), 19).apply { start() }.frame()
+        assertEquals(0f, Sunrise.progress(start))
+        val bird = checkNotNull(nightjarFight().boss)
+
+        fun falling(seconds: Float) = start.copy(boss = bird.copy(state = BossState.DEFEATED, health = 0, stateTime = seconds))
+        assertEquals(0f, Sunrise.progress(start.copy(boss = bird.copy(health = 1))), "Night holds until the last hit")
+        assertEquals(0f, Sunrise.progress(falling(0f)))
+        assertEquals(0.5f, Sunrise.progress(falling(Sunrise.FINALE_DAWN_SECONDS / 2f)), 0.001f)
+        assertEquals(1f, Sunrise.progress(falling(Sunrise.FINALE_DAWN_SECONDS)))
+        assertEquals(1f, Sunrise.progress(start.copy(phase = GamePhase.WON, boss = null)))
+
+        val steps = (0..24).map { Sunrise.progress(falling(it * 0.05f)) }
+        assertTrue(steps.zipWithNext().all { (before, after) -> after >= before }, "Dawn only brightens: $steps")
+    }
+
+    @Test fun theNightjarDeepensTheNightUntilDawnLiftsIt() {
+        val hunting = nightjarFight()
+        val bird = checkNotNull(hunting.boss)
+        assertEquals(0.45f, Sunrise.gloom(hunting), 0.001f)
+        assertEquals(0.75f, Sunrise.gloom(hunting.copy(boss = bird.copy(phase = 1))), 0.001f)
+        assertEquals(0f, Sunrise.gloom(hunting.copy(boss = null)))
+        val crow = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.STORM_CROW)), 19).frame()
+        assertEquals(0f, Sunrise.gloom(crow), "Only the Nightjar deepens the night")
+
+        val finale = GameCore(GameMode.Level(checkNotNull(Campaign.level("6-5"))), 19).frame()
+        val dawn = finale.copy(boss = bird.copy(state = BossState.DEFEATED, health = 0, stateTime = Sunrise.FINALE_DAWN_SECONDS))
+        assertEquals(0f, Sunrise.gloom(dawn), "The gloom lifts as the sun comes up")
+    }
+
+    private fun nightjarFight() = GameCore(GameMode.Endless(opener = OpeningBoss.Calm(EnrageableBoss.NIGHTJAR)), 19).frame()
 
     @Test fun theSunArcsLeftAsItRises() {
         assertEquals(286f, Sunrise.sunX(0f), 0.01f)

@@ -285,9 +285,9 @@ internal data class RushRules(
 ) : ModeRules() {
     override fun progress(flight: FlightProgress): Float = birdsCleared(flight) / BossKind.entries.size
 
-    // Keep the original pace through the first three birds and hold it for Storm Crow.
+    // Keep the original pace through the first three birds and hold it from Storm Crow on.
     override fun baseSpeed(flight: FlightProgress): Float =
-        110f + 100f * (birdsCleared(flight) / BossKind.entries.lastIndex).coerceAtMost(1f)
+        110f + 100f * (birdsCleared(flight) / EnrageableBoss.STORM_CROW.rank).coerceAtMost(1f)
 
     private fun birdsCleared(flight: FlightProgress): Float {
         val partial = flight.bossHealth?.let { flight.bossDamage.toFloat() / it } ?: 0f

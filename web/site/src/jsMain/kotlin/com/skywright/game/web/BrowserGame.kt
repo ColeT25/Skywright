@@ -90,9 +90,10 @@ private class BrowserGame(
 
     private fun loadUnlockedLevels(): Int {
         val saved = readSetting("levels-unlocked")?.toIntOrNull()?.coerceIn(1, Campaign.levels.size) ?: 1
-        val raven = checkNotNull(Campaign.level("3-5"))
-        // The previous campaign recorded its final victory by unlocking Rush.
-        return if (rushUnlocked && saved == raven.index + 1) saved + 1 else saved
+        // Earlier campaigns ended with Night Raven, then Storm Crow, and recorded that final victory
+        // by unlocking Rush rather than the next level, which now opens the following chapter.
+        val formerFinales = listOf("3-5", "4-5").map { checkNotNull(Campaign.level(it)).index + 1 }
+        return if (rushUnlocked && saved in formerFinales) saved + 1 else saved
     }
 
     /** The localhost `?god` play-testing aid for regular flights. */
@@ -124,6 +125,9 @@ private class BrowserGame(
     /** The lesson guide while the tutorial runs; [game] is then its current practice flight. */
     private var tutorial: FlightTutorial? = null
     private val audio = BrowserAudio()
+
+    /** Rain and lightning for the Nightjar's night; a device that asks for less motion gets a gentle glow. */
+    private val storm = Storm(gentle = window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     private var soundOn = readSetting("sound") != "false"
     private var vibrationOn = readSetting("vibration") != "false"
     private var displayedPhase: GamePhase? = null
@@ -195,7 +199,7 @@ private class BrowserGame(
         })
     }
 
-    /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven|crow]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
+    /** `?unlock`, `?level=2-5`, `?boss[=kestrel|raven|crow|shrike]`, `?rush`, `?god`, and `?enraged` speed up local play-testing. */
     private fun applyDevShortcuts() {
         val params = devParams ?: return
         if (params.has("unlock")) {
@@ -253,8 +257,9 @@ private class BrowserGame(
                     repeat(steps) { game.step() }
                     accumulator = if (steps == MAX_FRAME_STEPS) 0.0 else timing.remainingSeconds
                 }
-                drainEvents()
+                val events = drainEvents()
                 var frame = game.frame()
+                if (storm.advance(elapsed.toFloat(), frame, events) && soundOn) audio.thunder()
                 tutorial?.advance(game, frame)?.let { next ->
                     game = next
                     cancelInput()
@@ -262,7 +267,7 @@ private class BrowserGame(
                     frame = game.frame()
                 }
                 syncInterface(frame)
-                renderer.draw(frame, ambient, layout, width, height, showHud = tutorial == null)
+                renderer.draw(frame, ambient, layout, width, height, showHud = tutorial == null, storm = storm)
             }
             scheduleFrame()
         }
@@ -491,24 +496,28 @@ private class BrowserGame(
         lastFrame = null
     }
 
-    private fun drainEvents() {
+    /** Plays this frame's events from the one game on screen, and returns them. */
+    private fun drainEvents(): List<GameEvent> {
         // Take the frame's events once, from the one game on screen.
         val events = game.takeEvents()
         recordProgress(events)
+        // The Nightjar's cries, charges and roar sound deeper than any other bird's.
+        val deep = soundOn && events.any { it in BOSS_SOUNDS } && game.frame().boss?.kind == EnrageableBoss.NIGHTJAR
         for (event in events) {
-            if (soundOn) audio.play(event)
+            if (soundOn) audio.play(event, deep = deep && event in BOSS_SOUNDS)
             if (canVibrate && vibrationOn) {
                 when (event) {
                     GameEvent.FLAP, GameEvent.FIRE -> window.navigator.asDynamic().vibrate(12)
                     GameEvent.BOSS_HIT -> window.navigator.asDynamic().vibrate(30)
                     GameEvent.BOSS_PULSE -> window.navigator.asDynamic().vibrate(8)
                     GameEvent.BOSS_FIRE -> window.navigator.asDynamic().vibrate(20)
-                    GameEvent.HIT, GameEvent.WIN, GameEvent.BOSS_DOWN, GameEvent.BOSS_ENRAGE ->
+                    GameEvent.HIT, GameEvent.WIN, GameEvent.BOSS_DOWN, GameEvent.BOSS_ENRAGE, GameEvent.BOSS_SWEEP ->
                         window.navigator.asDynamic().vibrate(55)
                     else -> Unit
                 }
             }
         }
+        return events
     }
 
     /** Saves what a real flight earned. Practice is not a standard flight, so it never counts. */

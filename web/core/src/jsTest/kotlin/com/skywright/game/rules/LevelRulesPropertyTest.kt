@@ -12,6 +12,7 @@ import com.skywright.game.ModeStep
 import com.skywright.game.Moth
 import com.skywright.game.StepFacts
 import com.skywright.game.Wall
+import com.skywright.game.WindGust
 import com.skywright.game.checkProperty
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,8 +84,12 @@ class LevelRulesPropertyTest {
                 assertEquals(authored.x, placed.x)
                 assertEquals(authored.center, placed.center)
                 assertEquals(authored.movement, placed.movement)
-                assertEquals(level.openingHeight, placed.openingHeight)
+                val openingHeight = authored.openingHeight ?: level.openingHeight
+                assertEquals(openingHeight, placed.openingHeight)
+                assertEquals(openingHeight / 2f - 2f, placed.weakHalfHeight)
                 assertEquals(authored.wind, placed.gust?.direction ?: 0)
+                assertEquals(authored.closing, placed.closing)
+                placed.gust?.let { assertEquals(authored.x - authored.windRecovery, it.x + WindGust.DEFAULT_WIDTH) }
             }
             assertEquals(level.speed, rules.baseSpeed(FlightProgress(0, 0)))
             assertEquals(level.speed, rules.baseSpeed(FlightProgress(level.wallCount, if (level.boss == null) 0 else 1)))

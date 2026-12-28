@@ -167,7 +167,7 @@ test("clearing the first Stormfront flight unlocks the next one", async ({
   await expect(page.locator("#details")).toHaveText("4-2 Wind Signs");
 });
 
-test("Storm Crow retreats once, returns enraged and clears the campaign", async ({
+test("Storm Crow retreats once, returns enraged and opens Narrows", async ({
   page,
 }) => {
   test.slow();
@@ -266,10 +266,15 @@ test("Storm Crow retreats once, returns enraged and clears the campaign", async 
       "STORM CROW IS RETURNING",
     ]);
     await expect(
-      page.getByRole("heading", { name: "Campaign clear" }),
+      page.getByRole("heading", { name: "Boss defeated" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Main menu" }).press("Enter");
-    await expect(page.getByRole("button", { name: "Boss rush" })).toBeVisible();
+    await page.getByRole("button", { name: "Next level" }).press("Enter");
+    await expect(page.locator("#game")).toHaveAttribute(
+      "data-phase",
+      "playing",
+    );
+    await step(120);
+    await expect(page.locator("#details")).toHaveText("5-1 Needle's Eye");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

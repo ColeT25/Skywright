@@ -41,7 +41,7 @@ internal class TestPilot {
         val boss = game.world.boss
         if (wall == null && boss != null && !boss.defeated && !boss.inIntermission) return fightBoss(game, boss, frame)
         val target = game.world.targetWall()
-        if (target != null && readyToFire(game) && shotLandsOn(game, target)) {
+        if (target != null && readyToFire(game) && shotLandsOn(game, target) && !worthWaiting(game, target)) {
             game.beginPress()
             return 1
         }
@@ -164,6 +164,61 @@ internal class TestPilot {
         return abs(release - wall.weakCenterIn(HOLD_TIME + travel)) <= wall.weakHalfHeight - 6f
     }
 
+    /**
+     * A later cut leaves a closing [wall] a taller doorway, so the pilot holds off
+     * for as long as a miss could still be retried. Walls that don't close are
+     * cut as soon as a shot lands.
+     */
+    private fun worthWaiting(
+        game: GameCore,
+        wall: Wall,
+    ): Boolean {
+        if (wall.closing == null) return false
+        val speed = game.wallSpeed()
+        // Where the burst would meet the wall if the hold started on the next frame instead.
+        val nextArrivalX = wall.x - speed * (STEP + HOLD_TIME + pulseTravel(game, wall.x - speed * STEP))
+        // A second shot releases a recharge later than this one, and has to land before the wall reaches the moth.
+        val retryArrivalX = nextArrivalX - speed * Moth.SHOT_COOLDOWN
+        return retryArrivalX > Moth.X + Moth.RADIUS + 12f + RETRY_MARGIN
+    }
+
+    /**
+     * Where a hovering or charging bird will be after [seconds]. It eases toward
+     * its bob rather than following it exactly, so it runs behind [BossFight.hoverYIn];
+     * this follows the same easing one frame at a time.
+     */
+    private fun easedHoverY(
+        boss: BossFight,
+        seconds: Float,
+    ): Float {
+        var y = boss.y
+        var elapsed = 0f
+        while (elapsed < seconds) {
+            elapsed += STEP
+            y += (boss.hoverYIn(elapsed) - y) * min(1f, STEP * boss.tempo * HOVER_EASE)
+        }
+        return y
+    }
+
+    /**
+     * The nearest height clear of a sweep's [band], above or below it, counting a
+     * climb as slower than a fall, since gravity does the falling.
+     */
+    private fun clearOfSweep(
+        mothY: Float,
+        band: SweepPass,
+    ): Float {
+        val margin = Moth.RADIUS + 24f
+        val zones =
+            listOf(
+                (Playfield.TOP + 40f) to (band.top - margin),
+                (band.bottom + margin) to (Playfield.BOTTOM - 40f),
+            ).filter { (top, bottom) -> top <= bottom }
+        return zones
+            .map { (top, bottom) -> mothY.coerceIn(top, bottom) }
+            .minBy { target -> if (target < mothY) (mothY - target) / CLIMB_RATE else (target - mothY) / FALL_RATE }
+    }
+
     /** The middle of the widest space between blasts already in flight. */
     private fun openingIn(heights: List<Float>): Float {
         val edges = listOf(Playfield.TOP) + heights.sorted() + listOf(Playfield.BOTTOM)
@@ -209,6 +264,10 @@ internal class TestPilot {
         boss: BossFight,
         frame: Int,
     ): Int {
+        boss.sweep?.let { band ->
+            if (frame > 0) flapToward(game, clearOfSweep(game.world.moth.y, band))
+            return 0
+        }
         val incoming = boss.shots.filter { it.x + it.radius > Moth.X - Moth.RADIUS }
         // Give blasts in flight a wide berth rather than steering back toward the bird.
         val danger =
@@ -225,7 +284,14 @@ internal class TestPilot {
             val canDown = crossing + clear < Playfield.BOTTOM - 40f && coastY(game, arrival) >= crossing + reach
             val canUp = crossing - clear > Playfield.TOP + 40f && game.world.moth.y - CLIMB_RATE * arrival <= crossing - reach
             val volley = boss.charging == BossMove.VOLLEY
-            val preferDown = if (volley) boss.volleyGap > crossing else game.world.moth.y >= crossing
+            // Inside a draft, dodge the way it pushes rather than fight it back across the blast's path.
+            val push = gustAtMoth(game)?.direction ?: 0
+            val preferDown =
+                when {
+                    volley -> boss.volleyGap > crossing
+                    push != 0 -> push > 0
+                    else -> game.world.moth.y >= crossing
+                }
             val goDown =
                 when {
                     preferDown && canDown -> true
@@ -250,7 +316,7 @@ internal class TestPilot {
                 boss.state == BossState.TELEGRAPH || boss.state == BossState.SWOOP -> diveRefuge(game, boss)
                 else -> {
                     val lead = HOLD_TIME + (boss.x - boss.radius - Moth.X) / Pulse.SPEED
-                    val aimY = boss.hoverYIn(lead)
+                    val aimY = if (boss.hitRadius < TIGHT_HIT_RADIUS) easedHoverY(boss, lead) else boss.hoverYIn(lead)
                     val window =
                         when (boss.state) {
                             BossState.HOVER -> boss.hoverSeconds
@@ -276,6 +342,21 @@ internal class TestPilot {
         const val HOLD_FRAMES = 12
         const val STEP = 1f / 60f
         const val HOLD_TIME = HOLD_FRAMES * STEP
+
+        /** How quickly a hovering bird eases toward its bob, as in [BossFight]. */
+        const val HOVER_EASE = 4f
+
+        /**
+         * Birds with a hitbox this tight are aimed at with [easedHoverY]. Larger ones
+         * forgive the simpler [BossFight.hoverYIn], and their recorded flights rely on it.
+         */
+        const val TIGHT_HIT_RADIUS = 24f
+
+        /** Extra room the pilot keeps for a second shot at a closing wall. */
+        const val RETRY_MARGIN = 20f
+
+        /** A fall speed the pilot can count on, well short of the moth's limit. */
+        const val FALL_RATE = 400f
 
         /** A climb speed the pilot can sustain with repeated flaps, kept conservative. */
         const val CLIMB_RATE = 180f

@@ -29,7 +29,7 @@ Claude played 1-1 and 1-5 (Grey Owl) in timed mode and won both on the first try
 ### Harder starts
 
 - **Endless from a later point.** `new endless --sunrise 60` starts at 60% of the way to dawn. The first walls use the seeded Endless generator at that difficulty, with faster scroll, narrower openings, and chances for drifting bands and drafts. The next regular boss is scheduled from the chosen start.
-- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, `raven`, or `crow`, and add `--enraged` to start Kestrel, Night Raven or Storm Crow in their enraged fight. `retry` uses the recorded settings.
+- **Straight into a boss.** `new endless --boss raven` immediately brings in the Night Raven. Choose `owl`, `kestrel`, `raven`, `crow`, `shrike`, or `nightjar`, and add `--enraged` to start Kestrel, Night Raven, Storm Crow, Shrike or Nightjar in their enraged fight. An enraged Nightjar starts after its retreats and sweeps. `retry` uses the recorded settings.
 
 ### Stormfront
 
@@ -38,6 +38,29 @@ Flights `4-1` through `4-5` cover the fourth chapter. A live opening reports
 values falling. In Storm Crow's fight, the `retreat warning` precedes
 `retreating`, `gauntlet`, and `recovering`. Cut and fly through the walls
 during the gauntlet. Storm Crow re-enters enraged after recovery.
+
+### Narrows
+
+Flights `5-1` through `5-5` cover the fifth chapter, with smaller openings and
+openings that close. Some drafts end closer to their wall than in earlier
+chapters, leaving less calm air to recover in. `5-5` ends with the Shrike.
+
+### Nightfall
+
+Flights `6-1` through `6-5` cover the last chapter. `6-5` ends with the
+Nightjar, which retreats twice: after a cry at 7 HP and after its roar at
+4 HP. Between its second gauntlet and its enraged phase, the boss state reads
+`sweep warning` and then `sweeping` five times. `sweep` gives the band its
+wake will fill and how far the warning has run; be outside the band when
+`progress` reaches 100%.
+
+### Closing openings
+
+A wall that closes reports `closing` with a `rate` in pixels of height per
+second and a `min` height. Before the cut, it shows how the opening will
+close. After the cut, the opening shrinks evenly around its center at that
+rate until it is `min` tall, and `rate` reads 0 once it stops. Cutting later
+leaves a taller opening, but less time to try again after a miss.
 
 ### Results that can be compared
 
